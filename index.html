@@ -53,7 +53,7 @@
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz21CKDpT22bYV4-BmML0NIpsmNpplNkGGUalEidpuxN2qpQ5vUMEB091b_XKmAOqE/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxn4FBxm7cKTX6_aoQSH7rOevq776wjm0INlQVaZsxKCvfEz_EghSOsKQF8O2xYpXsV/exec";
     const SLOTS = [
       "08:00","09:00","10:00","11:00","12:00","13:00","14:00",
       "15:00","16:00","17:00","18:00","19:00","20:00"
@@ -72,10 +72,12 @@
       if (!dVal) return;
       bodyEl.innerHTML = `<tr><td colspan="4" class="muted">جاري تحميل الجدول...</td></tr>`;
 
-      try {
+            try {
         const res = await fetch(`${APPS_SCRIPT_URL}?action=availability&date=${encodeURIComponent(dVal)}`);
+        if (!res.ok) throw new Error("فشل الاتصال بالخادم");
         const data = await res.json();
-        const sched = (data && data.schedule) || {};
+        if (!data || !data.ok || !data.schedule) throw new Error("بيانات غير مكتملة");
+        const sched = data.schedule;
 
         bodyEl.innerHTML = "";
         SLOTS.forEach(slot => {
@@ -90,7 +92,8 @@
               ).join("")
             : `<span class="muted">لا يوجد حجوزات</span>`;
 
-          const freeHtml = info.free.length
+          const isFull = info.booked.length >= 5 || info.free.length === 0;
+          const freeHtml = !isFull
             ? info.free.map(f => `<span class="pill-free">${f}</span>`).join("")
             : `<span class="muted">مكتمل</span>`;
 
@@ -104,7 +107,9 @@
           bodyEl.appendChild(tr);
         });
       } catch (err) {
-        bodyEl.innerHTML = `<tr><td colspan="4" class="muted">تعذر تحميل الجدول، تأكد من رابط النشر.</td></tr>`;
+        bodyEl.innerHTML = `<tr><td colspan="4" class="muted">تعذر تحميل البيانات من الخادم؛ تأكد من صلاحية نشر Apps Script (Anyone) وتطابق رابط /exec.</td></tr>`;
+      }
+
       }
     }
 
