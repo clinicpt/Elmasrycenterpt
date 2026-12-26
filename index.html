@@ -54,6 +54,7 @@
           <label>الغرفة / السرير</label>
           <select id="bed">
             <option value="غرفة الكشف (تقييم أولي)">غرفة الكشف (تقييم أولي)</option>
+            <option value="سرير 1">سرير 1</option>
             <option value="سرير 2">سرير 2</option>
             <option value="سرير 3">سرير 3</option>
             <option value="سرير 4">سرير 4</option>
@@ -97,11 +98,14 @@
     const typeEl = document.getElementById("sessionType");
     const bedEl = document.getElementById("bed");
     function syncBed() {
-      const isEval = typeEl.value === "تقييم أولي";
-      bedEl.value = isEval ? "غرفة الكشف (تقييم أولي)" : "سرير 2";
       Array.from(bedEl.options).forEach(opt => {
-        opt.disabled = isEval ? opt.value !== "غرفة الكشف (تقييم أولي)" : opt.value === "غرفة الكشف (تقييم أولي)";
+        opt.disabled = false;
       });
+      if (typeEl.value === "تقييم أولي") {
+        bedEl.value = "غرفة الكشف (تقييم أولي)";
+      } else if (bedEl.value === "غرفة الكشف (تقييم أولي)") {
+        bedEl.value = "سرير 1";
+      }
     }
     typeEl.addEventListener("change", syncBed);
     syncBed();
