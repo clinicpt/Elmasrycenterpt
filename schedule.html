@@ -3,182 +3,221 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>جدول المواعيد المحجوزة - المركز المصري للعلاج الطبيعي والتأهيل</title>
+  <title>جدول المواعيد - المركز المصري للعلاج الطبيعي والتأهيل</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: Tahoma, Arial, sans-serif;
-      background: #f0f4f8;
-      margin: 0;
-      padding: 16px;
-      color: #1f2937;
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --border: #e5e7eb;
     }
-    .container {
-      max-width: 980px;
-      margin: 0 auto;
-      background: #fff;
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #111827; padding: 18px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .card {
+      background: var(--card);
       border-radius: 14px;
-      padding: 20px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
     }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 12px;
-      color: #0f766e;
-      text-align: center;
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 16px;
-      background: #f8fafc;
-      padding: 12px;
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="date"], button, a.btn {
+      padding: 9px 13px;
       border-radius: 10px;
-      border: 1px solid #e2e8f0;
-    }
-    .toolbar input, .toolbar button, .toolbar a {
-      padding: 9px 14px;
-      border-radius: 8px;
+      border: 1px solid #cbd5e1;
       font-size: 14px;
       text-decoration: none;
-    }
-    .toolbar input { border: 1px solid #cbd5e1; }
-    .toolbar button {
-      background: #0f766e;
-      color: #fff;
-      border: none;
       cursor: pointer;
-      font-weight: bold;
     }
-    .toolbar a {
-      background: #e2e8f0;
-      color: #1e293b;
-      font-weight: bold;
-    }
-    .status {
-      text-align: center;
-      padding: 14px;
-      font-weight: bold;
-      color: #0f766e;
-    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
+    a.btn { background: #e6f4f1; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
+    .status { font-size: 13px; color: #4b5563; margin-bottom: 10px; }
     .table-wrap { overflow-x: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 720px;
-      font-size: 13px;
-    }
-    th, td {
-      border: 1px solid #cbd5e1;
-      padding: 10px 8px;
-      text-align: center;
-    }
-    th {
-      background: #0f766e;
-      color: #fff;
-      position: sticky;
-      top: 0;
-    }
-    .free { background: #dcfce7; color: #166534; font-weight: bold; }
-    .booked { background: #fef3c7; color: #92400e; font-weight: bold; }
-    .closed { background: #fee2e2; color: #991b1b; font-weight: bold; }
-    .slot-col { background: #f1f5f9; font-weight: bold; white-space: nowrap; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: center; }
+    thead th { background: var(--primary); color: #fff; }
+    .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
+    .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
+    .blocked { background: #f3f4f6; color: #6b7280; }
+    h2 { margin: 0 0 12px; font-size: 17px; color: var(--primary-dark); }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>جدول المواعيد المحجوزة والمتاح</h1>
-
-    <div class="toolbar">
-      <div>
-        <label for="datePicker"><strong>التاريخ:</strong></label>
-        <input type="date" id="datePicker" />
-        <button id="refreshBtn" type="button">🔄 تحديث الجدول</button>
+    <div class="card">
+      <div class="toolbar">
+        <div class="controls">
+          <input type="date" id="datePicker" />
+          <button type="button" class="primary" id="refreshBtn">تحديث الجدول</button>
+        </div>
+        <a class="btn" id="bookLink" href="index.html">حجز موعد جديد</a>
       </div>
-      <a href="index.html">➕ صفحة حجز موعد جديد</a>
+
+      <div class="status" id="statusText">تم التحديث لتاريخ --</div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الساعة</th>
+              <th>غرفة الكشف</th>
+              <th>سرير 1</th>
+              <th>سرير 2</th>
+              <th>سرير 3</th>
+              <th>سرير 4</th>
+              <th>سرير 6</th>
+              <th>المحجوز</th>
+              <th>المتاح</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
+      </div>
     </div>
 
-    <div id="status" class="status">جاري تحميل الجدول...</div>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>الساعة</th>
-            <th>غرفة الكشف</th>
-            <th>سرير 1</th>
-            <th>سرير 2</th>
-            <th>سرير 3</th>
-            <th>سرير 4</th>
-            <th>سرير 6</th>
-            <th>المحجوز</th>
-            <th>المتاح</th>
-          </tr>
-        </thead>
-        <tbody id="tbody"></tbody>
-      </table>
+    <div class="card">
+      <h2>ترتيب الحجوزات (حسب الساعة والاسم)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الساعة</th>
+              <th>اسم المريض</th>
+              <th>كود المريض</th>
+              <th>رقم الهاتف</th>
+              <th>السرير</th>
+              <th>نوع الجلسة</th>
+              <th>حالة التحقق</th>
+            </tr>
+          </thead>
+          <tbody id="sortedBody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxaeJ8G_RoHHxmrllANVnF7Bf4oYvwk-ovEQ0wQj6g63MmQeYFjQR1QbqVAUHy9976e/exec';
-    const ALL_BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+    const API_URL = 'https://script.google.com/macros/s/AKfycby_RJC2wnkUXXOGDl8QaEt23irFUzisS4G8rGRCjklX4zfQA3dNkvNRiu3wNX7_XTtv/exec';
+    const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
 
     const datePicker = document.getElementById('datePicker');
-    const tbody = document.getElementById('tbody');
-    const statusEl = document.getElementById('status');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const bookLink = document.getElementById('bookLink');
+    const statusText = document.getElementById('statusText');
+    const scheduleBody = document.getElementById('scheduleBody');
+    const sortedBody = document.getElementById('sortedBody');
 
-    datePicker.value = new Date().toISOString().slice(0, 10);
+    function initDate() {
+      const qDate = new URLSearchParams(location.search).get('date');
+      if (qDate) {
+        datePicker.value = qDate;
+        return;
+      }
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      datePicker.value = `${yyyy}-${mm}-${dd}`;
+    }
 
-    async function loadSchedule() {
-      const dateStr = datePicker.value;
-      statusEl.textContent = 'جاري تحميل الجدول...';
-      tbody.innerHTML = '';
+    function formatDisplayDate(iso) {
+      const parts = String(iso || '').split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    function renderSchedule(schedule) {
+      scheduleBody.innerHTML = '';
+      if (!Array.isArray(schedule) || schedule.length === 0) {
+        scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
+        return;
+      }
+
+      schedule.forEach(item => {
+        const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
+        const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : BEDS;
+        const bookedCount = Number(item.bookedCount ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? 5);
+        const availableCount = Number(item.availableCount ?? Math.max(0, maxAllowed - bookedCount));
+
+        const cells = BEDS.map(bed => {
+          if (usedBeds.indexOf(bed) !== -1) {
+            return '<td class="busy">محجوز</td>';
+          }
+          if (freeBeds.indexOf(bed) !== -1) {
+            return '<td class="free">متاح</td>';
+          }
+          return '<td class="blocked">مغلق</td>';
+        }).join('');
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${item.slot}</strong></td>
+          ${cells}
+          <td>${bookedCount} / ${maxAllowed}</td>
+          <td>${availableCount}</td>
+        `;
+        scheduleBody.appendChild(tr);
+      });
+    }
+
+    function renderSorted(bookings) {
+      sortedBody.innerHTML = '';
+      if (!Array.isArray(bookings) || bookings.length === 0) {
+        sortedBody.innerHTML = '<tr><td colspan="8">لا توجد حجوزات مقبولة في هذا اليوم</td></tr>';
+        return;
+      }
+
+      bookings.forEach((b, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td>${b.slot || ''}</td>
+          <td>${b.name || ''}</td>
+          <td>${b.code || ''}</td>
+          <td>${b.phone || ''}</td>
+          <td>${b.bed || ''}</td>
+          <td>${b.sessionType || ''}</td>
+          <td>${b.status || ''}</td>
+        `;
+        sortedBody.appendChild(tr);
+      });
+    }
+
+    async function loadAll() {
+      const dateVal = datePicker.value;
+      if (!dateVal) return;
+      bookLink.href = `index.html?date=${encodeURIComponent(dateVal)}`;
+      statusText.textContent = `جاري التحديث لتاريخ ${formatDisplayDate(dateVal)}...`;
 
       try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?action=availability&date=${encodeURIComponent(dateStr)}&_t=${Date.now()}`);
-        const data = await res.json();
+        const ts = Date.now();
+        const [availRes, sortedRes] = await Promise.all([
+          fetch(`${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' }),
+          fetch(`${API_URL}?action=sorted&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' })
+        ]);
 
-        if (!data.ok) {
-          statusEl.textContent = data.error || 'تعذر قراءة البيانات من الشيت';
-          return;
-        }
+        const availData = await availRes.json();
+        const sortedData = await sortedRes.json();
 
-        const rows = data.schedule || [];
-        rows.forEach((row) => {
-          const tr = document.createElement('tr');
-          const usedBeds = row.usedBeds || [];
-
-          let html = `<td class="slot-col">${row.slot}</td>`;
-          ALL_BEDS.forEach((bed) => {
-            const isUsed = usedBeds.includes(bed);
-            if (isUsed) {
-              html += `<td class="booked">محجوز</td>`;
-            } else if (bed === 'سرير 1' && row.examBooked) {
-              html += `<td class="closed">مغلق (كشف)</td>`;
-            } else {
-              html += `<td class="free">متاح</td>`;
-            }
-          });
-
-          html += `<td><b>${row.bookedCount} / ${row.maxAllowed}</b></td>`;
-          html += `<td><b>${row.availableCount}</b></td>`;
-          tr.innerHTML = html;
-          tbody.appendChild(tr);
-        });
-
-        statusEl.textContent = `تم التحديث لتاريخ ${data.date}`;
+        renderSchedule(availData.ok ? availData.schedule : []);
+        renderSorted(sortedData.ok ? sortedData.bookings : []);
+        statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)}`;
       } catch (err) {
-        statusEl.textContent = 'حدث خطأ أثناء الاتصال بالخادم، اضغط تحديث الجدول للمحاولة مرة أخرى.';
+        statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)} — تحقق من نشر الإصدار 5 وصلاحية Anyone.`;
       }
     }
 
-    datePicker.addEventListener('change', loadSchedule);
-    document.getElementById('refreshBtn').addEventListener('click', loadSchedule);
-    loadSchedule();
+    refreshBtn.addEventListener('click', loadAll);
+    datePicker.addEventListener('change', loadAll);
+
+    initDate();
+    loadAll();
   </script>
 </body>
 </html>
