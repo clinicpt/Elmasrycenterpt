@@ -5,400 +5,300 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>حجز المواعيد - المركز المصري للعلاج الطبيعي والتأهيل</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: Tahoma, Arial, sans-serif;
-      background: #f0f4f8;
-      margin: 0;
-      padding: 16px;
-      color: #1f2937;
+    :root {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
     }
-    .container {
-      max-width: 580px;
-      margin: 0 auto;
-      background: #ffffff;
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 720px; margin: 0 auto; }
+    .card {
+      background: var(--card);
       border-radius: 14px;
       padding: 22px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      border: 1px solid #e5e7eb;
     }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 6px;
-      color: #0f766e;
-      text-align: center;
-    }
-    .subtitle {
-      text-align: center;
-      font-size: 13px;
-      color: #64748b;
-      margin-bottom: 18px;
-    }
-    .nav-link {
-      display: block;
-      text-align: center;
-      background: #ecfeff;
-      color: #0f766e;
-      border: 1px solid #99f6e4;
-      padding: 10px;
-      border-radius: 8px;
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 20px; color: var(--primary-dark); }
+    .btn-link {
       text-decoration: none;
+      background: #e6f4f1;
+      color: var(--primary-dark);
+      padding: 9px 14px;
+      border-radius: 10px;
       font-weight: bold;
       font-size: 14px;
-      margin-bottom: 16px;
     }
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    @media (max-width: 500px) {
-      .row-2 { grid-template-columns: 1fr; }
-    }
-    label {
-      display: block;
-      margin-top: 12px;
-      font-weight: bold;
-      font-size: 13px;
-      color: #334155;
-    }
-    input, select, button {
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 13px; font-weight: bold; color: #374151; }
+    input, select {
       width: 100%;
-      margin-top: 6px;
       padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      font-size: 15px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
       background: #fff;
     }
-    input:focus, select:focus {
-      outline: none;
-      border-color: #0f766e;
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
-    }
-    .hint {
-      font-size: 12px;
-      margin-top: 5px;
-      color: #475569;
-    }
-    .hint.found { color: #0f766e; font-weight: bold; }
-    .hint.warn { color: #b45309; font-weight: bold; }
-    .slot-status {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      display: none;
-    }
-    button[type="submit"] {
-      margin-top: 20px;
-      background: #0f766e;
-      color: #fff;
-      border: none;
-      cursor: pointer;
-      font-weight: bold;
-      padding: 12px;
-    }
-    button[type="submit"]:hover:not(:disabled) { background: #115e59; }
-    button[type="submit"]:disabled {
-      background: #94a3b8;
-      cursor: not-allowed;
-    }
-    .msg {
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 8px;
-      display: none;
+    .phone-row { display: flex; gap: 8px; }
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 16px;
       font-size: 14px;
       font-weight: bold;
-      text-align: center;
+      cursor: pointer;
     }
-    .msg.ok { display: block; background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-    .msg.err { display: block; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-    .msg.info { display: block; background: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; margin-top: 16px; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e5e7eb; color: #111827; white-space: nowrap; }
+    .alert {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      display: none;
+      line-height: 1.6;
+    }
+    .alert.ok { display: block; background: var(--ok-bg); color: var(--ok-text); border: 1px solid #a7f3d0; }
+    .alert.err { display: block; background: var(--err-bg); color: var(--err-text); border: 1px solid #fecaca; }
+    .hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>المركز المصري للعلاج الطبيعي والتأهيل</h1>
-    <div class="subtitle">نظام حجز المواعيد الذكي</div>
-
-    <a class="nav-link" href="schedule.html">📅 عرض جدول المواعيد المحجوزة والمتاح</a>
-
-    <form id="bookingForm">
-      <label for="phone">رقم الهاتف</label>
-      <input type="tel" id="phone" required placeholder="01xxxxxxxxx" inputmode="numeric" />
-      <div id="patientHint" class="hint">اكتب رقم الهاتف للبحث التلقائي عن المريض المسجل</div>
-
-      <label for="name">اسم المريض</label>
-      <input type="text" id="name" required placeholder="الاسم ثلاثي أو رباعي" />
-
-      <div class="row-2">
-        <div>
-          <label for="date">التاريخ</label>
-          <input type="date" id="date" required />
-        </div>
-        <div>
-          <label for="slot">الساعة</label>
-          <select id="slot" required>
-            <option value="08:00 ص">08:00 ص</option>
-            <option value="09:00 ص">09:00 ص</option>
-            <option value="10:00 ص">10:00 ص</option>
-            <option value="11:00 ص">11:00 ص</option>
-            <option value="12:00 م">12:00 م</option>
-            <option value="01:00 م">01:00 م</option>
-            <option value="02:00 م">02:00 م</option>
-            <option value="03:00 م">03:00 م</option>
-            <option value="04:00 م">04:00 م</option>
-            <option value="05:00 م">05:00 م</option>
-            <option value="06:00 م">06:00 م</option>
-            <option value="07:00 م">07:00 م</option>
-            <option value="08:00 م">08:00 م</option>
-          </select>
-        </div>
+    <div class="card">
+      <div class="header">
+        <h1>حجز موعد جديد</h1>
+        <a class="btn-link" href="schedule.html">جدول المواعيد</a>
       </div>
 
-      <div id="slotStatus" class="slot-status"></div>
+      <form id="bookingForm">
+        <div class="grid">
+          <div class="field">
+            <label for="name">اسم المريض</label>
+            <input id="name" name="name" type="text" required placeholder="الاسم الثلاثي أو الرباعي" />
+          </div>
 
-      <div class="row-2">
-        <div>
-          <label for="sessionType">نوع الجلسة</label>
-          <select id="sessionType" required>
-            <option value="عضو">عضو</option>
-            <option value="عضوين">عضوين</option>
-            <option value="أكثر من عضوين">أكثر من عضوين</option>
-            <option value="تأهيل">تأهيل</option>
-          </select>
+          <div class="field">
+            <label for="phone">رقم الهاتف</label>
+            <div class="phone-row">
+              <input id="phone" name="phone" type="tel" required placeholder="010xxxxxxxx" />
+              <button type="button" class="btn btn-secondary" id="lookupBtn">بحث</button>
+            </div>
+            <div class="hint" id="patientCodeHint">كود المريض يُحدَّد تلقائياً ويثبت لكل مريض.</div>
+          </div>
+
+          <div class="field">
+            <label for="date">التاريخ</label>
+            <input id="date" name="date" type="date" required />
+          </div>
+
+          <div class="field">
+            <label for="slot">الساعة</label>
+            <select id="slot" name="slot" required>
+              <option value="08:00 ص">08:00 ص</option>
+              <option value="09:00 ص">09:00 ص</option>
+              <option value="10:00 ص">10:00 ص</option>
+              <option value="11:00 ص">11:00 ص</option>
+              <option value="12:00 م">12:00 م</option>
+              <option value="01:00 م">01:00 م</option>
+              <option value="02:00 م">02:00 م</option>
+              <option value="03:00 م">03:00 م</option>
+              <option value="04:00 م">04:00 م</option>
+              <option value="05:00 م">05:00 م</option>
+              <option value="06:00 م">06:00 م</option>
+              <option value="07:00 م">07:00 م</option>
+              <option value="08:00 م">08:00 م</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="bed">السرير / الغرفة</label>
+            <select id="bed" name="bed" required>
+              <option value="غرفة الكشف">غرفة الكشف</option>
+              <option value="سرير 1">سرير 1</option>
+              <option value="سرير 2">سرير 2</option>
+              <option value="سرير 3">سرير 3</option>
+              <option value="سرير 4">سرير 4</option>
+              <option value="سرير 6">سرير 6</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sessionType">نوع الجلسة</label>
+            <select id="sessionType" name="sessionType">
+              <option value="عضو">عضو</option>
+              <option value="تأهيل">تأهيل</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="sessionNo">رقم الجلسة</label>
+            <input id="sessionNo" name="sessionNo" type="number" min="1" value="1" />
+          </div>
+
+          <div class="field">
+            <label for="paymentStatus">حالة الدفع</label>
+            <select id="paymentStatus" name="paymentStatus">
+              <option value="نقدي">نقدي</option>
+              <option value="تحويل">تحويل</option>
+              <option value="آجل">آجل</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="paidAmount">المبلغ المدفوع (جنيه)</label>
+            <input id="paidAmount" name="paidAmount" type="number" min="0" value="0" />
+          </div>
         </div>
-        <div>
-          <label for="bed">السرير / الغرفة</label>
-          <select id="bed" required>
-            <option value="غرفة الكشف">غرفة الكشف</option>
-            <option value="سرير 1">سرير 1</option>
-            <option value="سرير 2">سرير 2</option>
-            <option value="سرير 3">سرير 3</option>
-            <option value="سرير 4">سرير 4</option>
-            <option value="سرير 6">سرير 6</option>
-          </select>
-        </div>
-      </div>
 
-      <div class="row-2">
-        <div>
-          <label for="paymentStatus">حالة الدفع</label>
-          <select id="paymentStatus" required>
-            <option value="نقدي">نقدي</option>
-            <option value="فودافون كاش">فودافون كاش</option>
-            <option value="انستاباي">انستاباي</option>
-          </select>
-        </div>
-        <div>
-          <label for="sessionNo">رقم الجلسة</label>
-          <input type="number" id="sessionNo" min="1" value="1" required />
-        </div>
-      </div>
+        <button type="submit" class="btn btn-primary" id="submitBtn">تأكيد الحجز</button>
+      </form>
 
-      <label for="paidAmount">المبلغ المدفوع (جنيه)</label>
-      <input type="number" id="paidAmount" min="0" value="0" />
-
-      <button type="submit" id="submitBtn">تأكيد الحجز</button>
-    </form>
-
-    <div id="msg" class="msg"></div>
+      <div class="alert" id="alertBox"></div>
+    </div>
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxaeJ8G_RoHHxmrllANVnF7Bf4oYvwk-ovEQ0wQj6g63MmQeYFjQR1QbqVAUHy9976e/exec';
-    const ALL_BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+    const API_URL = 'https://script.google.com/macros/s/AKfycby_RJC2wnkUXXOGDl8QaEt23irFUzisS4G8rGRCjklX4zfQA3dNkvNRiu3wNX7_XTtv/exec';
 
     const dateInput = document.getElementById('date');
     const slotSelect = document.getElementById('slot');
     const bedSelect = document.getElementById('bed');
-    const sessionTypeSelect = document.getElementById('sessionType');
     const phoneInput = document.getElementById('phone');
     const nameInput = document.getElementById('name');
-    const patientHint = document.getElementById('patientHint');
-    const slotStatus = document.getElementById('slotStatus');
+    const codeHint = document.getElementById('patientCodeHint');
+    const alertBox = document.getElementById('alertBox');
     const submitBtn = document.getElementById('submitBtn');
-    const msg = document.getElementById('msg');
+    const lookupBtn = document.getElementById('lookupBtn');
 
-    let daySchedule = [];
-    let phoneTimer = null;
-
-    dateInput.value = new Date().toISOString().slice(0, 10);
-
-    function showMsg(text, type) {
-      msg.className = 'msg ' + type;
-      msg.textContent = text;
+    function showAlert(type, html) {
+      alertBox.className = 'alert ' + type;
+      alertBox.innerHTML = html;
     }
 
-    async function lookupPatientByPhone() {
-      const cleanPhone = phoneInput.value.replace(/\D+/g, '').trim();
-      if (cleanPhone.length < 10) {
-        patientHint.className = 'hint';
-        patientHint.textContent = 'اكتب رقم الهاتف للبحث التلقائي عن المريض المسجل';
+    function setDefaultDate() {
+      const saved = new URLSearchParams(location.search).get('date');
+      if (saved) {
+        dateInput.value = saved;
         return;
       }
-      patientHint.className = 'hint';
-      patientHint.textContent = 'جاري البحث عن الرقم...';
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      dateInput.value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    async function refreshFreeBeds() {
+      const dateVal = dateInput.value;
+      const slotVal = slotSelect.value;
+      if (!dateVal) return;
       try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?action=patient&phone=${encodeURIComponent(cleanPhone)}&_t=${Date.now()}`);
+        const url = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.schedule)) return;
+
+        const row = data.schedule.find(item => item.slot === slotVal);
+        if (!row || !Array.isArray(row.freeBeds)) return;
+
+        const currentBed = bedSelect.value;
+        Array.from(bedSelect.options).forEach(opt => {
+          const isFree = row.freeBeds.indexOf(opt.value) !== -1;
+          opt.disabled = !isFree;
+        });
+        if (row.freeBeds.indexOf(currentBed) === -1 && row.freeBeds.length > 0) {
+          bedSelect.value = row.freeBeds[0];
+        }
+      } catch (_) {}
+    }
+
+    async function lookupPatient() {
+      const phone = phoneInput.value.trim();
+      if (!phone) return;
+      lookupBtn.disabled = true;
+      try {
+        const url = `${API_URL}?action=patient&phone=${encodeURIComponent(phone)}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
         if (data.ok && data.found) {
-          nameInput.value = data.name || nameInput.value;
-          patientHint.className = 'hint found';
-          patientHint.textContent = `✅ مريض مسجل: ${data.name}${data.code ? ' (' + data.code + ')' : ''}`;
+          if (data.name && !nameInput.value.trim()) nameInput.value = data.name;
+          codeHint.textContent = `مريض مسجل مسبقاً — الكود الثابت: ${data.code || 'غير محدد'}`;
         } else {
-          patientHint.className = 'hint warn';
-          patientHint.textContent = 'مريض جديد (سيتم إنشاء كود تلقائي له عند الحجز)';
+          codeHint.textContent = 'مريض جديد — سيتم إنشاء كود ثابت تلقائياً عند الحجز.';
         }
-      } catch (err) {
-        patientHint.className = 'hint';
-        patientHint.textContent = 'تعذر التحقق التلقائي من الرقم حالياً';
+      } catch (_) {
+        codeHint.textContent = 'تعذر التحقق من الكود الآن.';
+      } finally {
+        lookupBtn.disabled = false;
       }
     }
 
-    phoneInput.addEventListener('input', () => {
-      clearTimeout(phoneTimer);
-      phoneTimer = setTimeout(lookupPatientByPhone, 500);
-    });
-
-    async function loadAvailability() {
-      const dateStr = dateInput.value;
-      if (!dateStr) return;
-      slotStatus.style.display = 'block';
-      slotStatus.textContent = 'جاري تحميل حالة الساعات والأسرّة...';
-      try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?action=availability&date=${encodeURIComponent(dateStr)}&_t=${Date.now()}`);
-        const data = await res.json();
-        if (!data.ok) {
-          slotStatus.textContent = data.error || 'تعذر تحميل التوافر';
-          return;
-        }
-        daySchedule = data.schedule || [];
-        applySlotRules();
-      } catch (err) {
-        slotStatus.textContent = 'خطأ في الاتصال بالخادم لتحديث التوافر';
-      }
-    }
-
-    function applySlotRules() {
-      const selectedSlot = slotSelect.value;
-      const info = daySchedule.find((s) => s.slot === selectedSlot);
-
-      Array.from(bedSelect.options).forEach((opt) => {
-        opt.disabled = false;
-        opt.textContent = opt.value;
-      });
-      const rehabOpt = Array.from(sessionTypeSelect.options).find((o) => o.value === 'تأهيل');
-      if (rehabOpt) {
-        rehabOpt.disabled = false;
-        rehabOpt.textContent = 'تأهيل';
-      }
-
-      if (!info) {
-        slotStatus.style.display = 'none';
-        submitBtn.disabled = false;
-        return;
-      }
-
-      const usedBeds = info.usedBeds || [];
-      const examBooked = Boolean(info.examBooked);
-      const bed1Booked = usedBeds.includes('سرير 1');
-      const full = info.bookedCount >= info.maxAllowed;
-
-      Array.from(bedSelect.options).forEach((opt) => {
-        if (usedBeds.includes(opt.value)) {
-          opt.disabled = true;
-          opt.textContent = `${opt.value} (محجوز)`;
-        } else if (opt.value === 'سرير 1' && examBooked) {
-          opt.disabled = true;
-          opt.textContent = 'سرير 1 (مغلق بسبب الكشف)';
-        } else if (opt.value === 'غرفة الكشف' && bed1Booked) {
-          opt.disabled = true;
-          opt.textContent = 'غرفة الكشف (مغلقة - سرير 1 محجوز)';
-        }
-      });
-
-      if (info.rehabBooked && rehabOpt) {
-        rehabOpt.disabled = true;
-        rehabOpt.textContent = 'تأهيل (محجوز بالفعل في هذه الساعة)';
-        if (sessionTypeSelect.value === 'تأهيل') {
-          sessionTypeSelect.value = 'عضو';
-        }
-      }
-
-      if (bedSelect.options[bedSelect.selectedIndex]?.disabled) {
-        const firstFree = Array.from(bedSelect.options).find((o) => !o.disabled);
-        if (firstFree) bedSelect.value = firstFree.value;
-      }
-
-      slotStatus.style.display = 'block';
-      slotStatus.innerHTML = `
-        <strong>حالة الساعة ${info.slot}:</strong>
-        المحجوز: <b>${info.bookedCount}/${info.maxAllowed}</b> |
-        المتاح: <b>${info.availableCount}</b>
-        ${info.rehabBooked ? ' | <span style="color:#b45309;">تأهيل محجوز</span>' : ''}
-        ${examBooked ? ' | <span style="color:#991b1b;">كشف محجوز (سرير 1 مغلق)</span>' : ''}
-        ${full ? '<br><span style="color:#991b1b;font-weight:bold;">هذه الساعة مكتملة</span>' : ''}
-      `;
-      submitBtn.disabled = full;
-    }
-
-    dateInput.addEventListener('change', loadAvailability);
-    slotSelect.addEventListener('change', applySlotRules);
+    lookupBtn.addEventListener('click', lookupPatient);
+    phoneInput.addEventListener('blur', lookupPatient);
+    dateInput.addEventListener('change', refreshFreeBeds);
+    slotSelect.addEventListener('change', refreshFreeBeds);
 
     document.getElementById('bookingForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       submitBtn.disabled = true;
-      showMsg('جاري تسجيل الحجز والتحقق من القيود...', 'info');
+      submitBtn.textContent = 'جاري التسجيل...';
 
       const payload = {
         name: nameInput.value.trim(),
         phone: phoneInput.value.trim(),
-        sessionType: sessionTypeSelect.value,
-        paymentStatus: document.getElementById('paymentStatus').value,
-        bed: bedSelect.value,
-        sessionNo: document.getElementById('sessionNo').value,
-        slot: slotSelect.value,
         date: dateInput.value,
+        slot: slotSelect.value,
+        bed: bedSelect.value,
+        sessionType: document.getElementById('sessionType').value,
+        sessionNo: document.getElementById('sessionNo').value,
+        paymentStatus: document.getElementById('paymentStatus').value,
         paidAmount: Number(document.getElementById('paidAmount').value || 0)
       };
 
       try {
-        const res = await fetch(APPS_SCRIPT_URL, {
+        const res = await fetch(API_URL, {
           method: 'POST',
-          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-        const rawText = await res.text();
-        let data = {};
-        try {
-          data = JSON.parse(rawText);
-        } catch (_) {
-          data = { ok: res.ok };
-        }
-        if (res.ok && data.ok !== false) {
-          showMsg(data.message || '✅ تم تسجيل الحجز بنجاح', 'ok');
-          nameInput.value = '';
-          phoneInput.value = '';
-          document.getElementById('paidAmount').value = '0';
-          patientHint.className = 'hint';
-          patientHint.textContent = 'اكتب رقم الهاتف للبحث التلقائي عن المريض المسجل';
-          await loadAvailability();
+        const data = await res.json();
+
+        if (!data.ok) {
+          showAlert('err', data.error || 'تعذر تسجيل الحجز.');
         } else {
-          showMsg(data.error || 'تعذر تسجيل الحجز', 'err');
+          const codeText = data.code ? ` | كود المريض: <strong>${data.code}</strong>` : '';
+          showAlert(
+            'ok',
+            `${data.message || 'تم تسجيل الحجز بنجاح'} (صف رقم ${data.row})${codeText}<br>` +
+            `<a href="schedule.html?date=${encodeURIComponent(payload.date)}">افتح جدول المواعيد للتأكيد</a>`
+          );
+          codeHint.textContent = `الكود الثابت للمريض: ${data.code || ''}`;
+          await refreshFreeBeds();
         }
       } catch (err) {
-        showMsg('حدث خطأ في الاتصال بالخادم، حاول مرة أخرى', 'err');
+        showAlert('err', 'حدث خطأ في الاتصال بالخادم.');
       } finally {
         submitBtn.disabled = false;
+        submitBtn.textContent = 'تأكيد الحجز';
       }
     });
 
-    loadAvailability();
+    setDefaultDate();
+    refreshFreeBeds();
   </script>
 </body>
 </html>
