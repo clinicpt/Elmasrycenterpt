@@ -196,6 +196,10 @@
       return raw;
     }
 
+    function normalizeBedName(val) {
+      return String(val || '').replace(/\s+/g, ' ').trim();
+    }
+
     function slotRank(slot) {
       const idx = SLOT_ORDER.indexOf(normalizeSlotDisplay(slot));
       return idx === -1 ? 999 : idx;
@@ -271,13 +275,16 @@
       });
 
       (bookings || []).forEach(b => {
-        if (targetDate && String(b.date || '') !== targetDate) return;
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
         const slot = normalizeSlotDisplay(b.slot);
         if (!map.has(slot)) {
           map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
         }
         const entry = map.get(slot);
-        const bed = String(b.bed || '').trim();
+        const bed = normalizeBedName(b.bed);
         if (bed && entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
         entry.bookedCount += 1;
       });
@@ -288,9 +295,54 @@
       }));
     }
 
+    function mergeBookingsIntoSchedule(schedule, bookings, targetDate) {
+      const base = Array.isArray(schedule) && schedule.length > 0
+        ? schedule.map(item => ({
+            ...item,
+            slot: normalizeSlotDisplay(item.slot || item.time),
+            usedBeds: Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName).filter(Boolean) : []
+          }))
+        : buildFallbackSchedule(bookings, targetDate);
+
+      const bySlot = new Map();
+      base.forEach(item => {
+        bySlot.set(normalizeSlotDisplay(item.slot), item);
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!bySlot.has(slot)) {
+          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = bySlot.get(slot);
+        const bed = normalizeBedName(b.bed);
+        if (bed && entry.usedBeds.indexOf(bed) === -1) {
+          entry.usedBeds.push(bed);
+        }
+        const currentBooked = Number(entry.bookedCount ?? entry.booked ?? 0);
+        if (currentBooked < entry.usedBeds.length) {
+          entry.bookedCount = entry.usedBeds.length;
+        }
+      });
+
+      return Array.from(bySlot.values()).map(entry => {
+        const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
+        const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length);
+        return {
+          ...entry,
+          bookedCount,
+          availableCount: Math.max(0, maxAllowed - bookedCount)
+        };
+      });
+    }
+
     function resolveBedState(item, bed) {
-      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
-      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
+      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName) : [];
+      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds.map(normalizeBedName) : [];
       const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
       const bookedCount = Number(item.bookedCount ?? item.booked ?? usedBeds.length ?? 0);
       const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
@@ -359,7 +411,7 @@
 
         const requests = [fetch(sortedUrl, { cache: 'no-store' })];
         if (dateVal) {
-          requests.push(fetch(`${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' }));
+          requests.push(fetch(`${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' }).catch(() => null));
         }
 
         const responses = await Promise.all(requests);
@@ -367,17 +419,18 @@
         const bookings = sortedData.ok ? sortedData.bookings : [];
         renderSorted(bookings);
 
-        let schedule = [];
+        let baseSchedule = [];
         if (responses[1]) {
-          const availData = await responses[1].json();
-          if (availData.ok && Array.isArray(availData.schedule) && availData.schedule.length > 0) {
-            schedule = availData.schedule;
+          const availData = await responses[1].json().catch(() => null);
+          if (availData && availData.ok && Array.isArray(availData.schedule)) {
+            baseSchedule = availData.schedule;
           }
         }
-        if (schedule.length === 0 && dateVal) {
-          schedule = buildFallbackSchedule(bookings, dateVal);
+
+        if (dateVal) {
+          const mergedSchedule = mergeBookingsIntoSchedule(baseSchedule, bookings, dateVal);
+          renderSchedule(mergedSchedule);
         }
-        renderSchedule(schedule);
 
         const timeNow = formatClockNow();
         statusText.textContent = allDates
