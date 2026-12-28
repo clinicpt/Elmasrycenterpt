@@ -34,6 +34,7 @@
     }
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
     button.primary:hover { background: var(--primary-dark); }
+    button.secondary { background: #f0fdfa; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
     a.btn { background: #e6f4f1; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
     .meta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     .pills { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -65,6 +66,7 @@
         <div class="controls">
           <input type="date" id="datePicker" />
           <button type="button" class="primary" id="refreshBtn">تحديث الجدول</button>
+          <button type="button" class="secondary" id="autoToggleBtn">تلقائي: يعمل (5ث)</button>
         </div>
         <a class="btn" id="bookLink" href="index.html">حجز موعد جديد</a>
       </div>
@@ -107,7 +109,13 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
+    const AUTO_REFRESH_MS = 5000;
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+    const SLOT_ORDER = [
+      '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
+      '01:00 م', '02:00 م', '03:00 م', '04:00 م', '05:00 م',
+      '06:00 م', '07:00 م', '08:00 م'
+    ];
 
     const LABELS = {
       free: 'متاح',
@@ -117,12 +125,18 @@
 
     const datePicker = document.getElementById('datePicker');
     const refreshBtn = document.getElementById('refreshBtn');
+    const autoToggleBtn = document.getElementById('autoToggleBtn');
     const bookLink = document.getElementById('bookLink');
     const statusText = document.getElementById('statusText');
     const scheduleBody = document.getElementById('scheduleBody');
     const bookedTotalPill = document.getElementById('bookedTotalPill');
     const availableTotalPill = document.getElementById('availableTotalPill');
     const openSlotsPill = document.getElementById('openSlotsPill');
+
+    let autoRefreshEnabled = true;
+    let refreshTimer = null;
+    let isFetching = false;
+    let lastSchedule = [];
 
     function initDate() {
       const qDate = new URLSearchParams(location.search).get('date');
@@ -160,9 +174,85 @@
       return raw;
     }
 
+    function normalizeBedName(val) {
+      return String(val || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function buildFallbackSchedule(bookings, targetDate) {
+      const map = new Map();
+      SLOT_ORDER.forEach(slot => {
+        map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!map.has(slot)) {
+          map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = map.get(slot);
+        const bed = normalizeBedName(b.bed);
+        if (bed && entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
+        entry.bookedCount += 1;
+      });
+
+      return Array.from(map.values()).map(entry => ({
+        ...entry,
+        availableCount: Math.max(0, entry.maxAllowed - entry.bookedCount)
+      }));
+    }
+
+    function mergeBookingsIntoSchedule(schedule, bookings, targetDate) {
+      const base = Array.isArray(schedule) && schedule.length > 0
+        ? schedule.map(item => ({
+            ...item,
+            slot: normalizeSlotDisplay(item.slot || item.time),
+            usedBeds: Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName).filter(Boolean) : []
+          }))
+        : buildFallbackSchedule(bookings, targetDate);
+
+      const bySlot = new Map();
+      base.forEach(item => {
+        bySlot.set(normalizeSlotDisplay(item.slot), item);
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!bySlot.has(slot)) {
+          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = bySlot.get(slot);
+        const bed = normalizeBedName(b.bed);
+        if (bed && entry.usedBeds.indexOf(bed) === -1) {
+          entry.usedBeds.push(bed);
+        }
+        const currentBooked = Number(entry.bookedCount ?? entry.booked ?? 0);
+        if (currentBooked < entry.usedBeds.length) {
+          entry.bookedCount = entry.usedBeds.length;
+        }
+      });
+
+      return Array.from(bySlot.values()).map(entry => {
+        const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
+        const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length);
+        return {
+          ...entry,
+          bookedCount,
+          availableCount: Math.max(0, maxAllowed - bookedCount)
+        };
+      });
+    }
+
     function resolveBedState(item, bed) {
-      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
-      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
+      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName) : [];
+      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds.map(normalizeBedName) : [];
       const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
       const bookedCount = Number(item.bookedCount ?? item.booked ?? usedBeds.length ?? 0);
       const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
@@ -208,16 +298,17 @@
     }
 
     function renderSchedule(schedule) {
+      lastSchedule = Array.isArray(schedule) ? schedule : [];
       scheduleBody.innerHTML = '';
-      if (!Array.isArray(schedule) || schedule.length === 0) {
+      if (lastSchedule.length === 0) {
         scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
         updateSummary([]);
         return;
       }
 
-      updateSummary(schedule);
+      updateSummary(lastSchedule);
 
-      schedule.forEach(item => {
+      lastSchedule.forEach(item => {
         const slotText = normalizeSlotDisplay(item.slot || item.time || '');
         const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
         const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
@@ -239,29 +330,103 @@
       });
     }
 
-    async function loadSchedule() {
+    function formatClockNow() {
+      const d = new Date();
+      return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    async function loadSchedule(silent = false) {
+      if (isFetching) return;
       const dateVal = datePicker.value;
       if (!dateVal) return;
+
+      isFetching = true;
       bookLink.href = `index.html?date=${encodeURIComponent(dateVal)}`;
-      statusText.textContent = `جاري التحديث لتاريخ ${formatDisplayDate(dateVal)}...`;
+      if (!silent) statusText.textContent = `جاري التحديث لتاريخ ${formatDisplayDate(dateVal)}...`;
 
       try {
-        const url = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${Date.now()}`;
-        const res = await fetch(url, { cache: 'no-store' });
-        const data = await res.json();
-        renderSchedule(data.ok ? data.schedule : []);
-        statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)}`;
+        const ts = Date.now();
+        const availUrl = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`;
+        const sortedUrl = `${API_URL}?action=sorted&date=${encodeURIComponent(dateVal)}&t=${ts}`;
+
+        const [availRes, sortedRes] = await Promise.all([
+          fetch(availUrl, { cache: 'no-store' }),
+          fetch(sortedUrl, { cache: 'no-store' }).catch(() => null)
+        ]);
+
+        const availData = await availRes.json();
+        const sortedData = sortedRes ? await sortedRes.json().catch(() => null) : null;
+
+        const baseSchedule = availData && availData.ok && Array.isArray(availData.schedule) ? availData.schedule : [];
+        const bookings = sortedData && sortedData.ok && Array.isArray(sortedData.bookings) ? sortedData.bookings : [];
+
+        const merged = mergeBookingsIntoSchedule(baseSchedule, bookings, dateVal);
+        renderSchedule(merged);
+        statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)} — آخر تحديث ${formatClockNow()}`;
       } catch (_) {
-        renderSchedule([]);
+        if (lastSchedule.length > 0) {
+          renderSchedule(lastSchedule);
+        } else {
+          renderSchedule([]);
+        }
         statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)}.`;
+      } finally {
+        isFetching = false;
       }
     }
 
-    refreshBtn.addEventListener('click', loadSchedule);
-    datePicker.addEventListener('change', loadSchedule);
+    function stopAutoRefresh() {
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+    }
 
+    function startAutoRefresh() {
+      stopAutoRefresh();
+      if (!autoRefreshEnabled) return;
+      refreshTimer = setInterval(() => {
+        if (document.hidden) return;
+        loadSchedule(true);
+      }, AUTO_REFRESH_MS);
+    }
+
+    function syncAutoButton() {
+      const sec = Math.round(AUTO_REFRESH_MS / 1000);
+      autoToggleBtn.textContent = autoRefreshEnabled ? `تلقائي: يعمل (${sec}ث)` : 'تلقائي: متوقف';
+    }
+
+    refreshBtn.addEventListener('click', () => {
+      loadSchedule(false);
+      startAutoRefresh();
+    });
+
+    autoToggleBtn.addEventListener('click', () => {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      syncAutoButton();
+      if (autoRefreshEnabled) {
+        loadSchedule(true);
+        startAutoRefresh();
+      } else {
+        stopAutoRefresh();
+      }
+    });
+
+    datePicker.addEventListener('change', () => {
+      loadSchedule(false);
+      startAutoRefresh();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && autoRefreshEnabled) {
+        loadSchedule(true);
+      }
+    });
+
+    syncAutoButton();
     initDate();
-    loadSchedule();
+    loadSchedule(false);
+    startAutoRefresh();
   </script>
 </body>
 </html>
