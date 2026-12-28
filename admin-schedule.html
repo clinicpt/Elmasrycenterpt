@@ -188,7 +188,7 @@
     <div class="card" id="quickBookCard">
       <h2>إضافة حالة (عدد غير محدود — بدون تعارض ولا كسر قواعد)</h2>
       <div class="muted">
-        يكفي إدخال الاسم أو الكود أو الهاتف. يتم اختيار أول سرير متاح تلقائياً بدون تعارض، ولو الساعة مكتملة تُسجَّل الحالة في <strong>قائمة انتظار</strong> وتُربط بالشيت الرئيسي.
+        مرتبط مباشرة بالمواعيد المحجوزة ومتابعة الأسرّة. يتم اختيار أول سرير متاح فعلياً بدون تعارض، ولو الساعة مكتملة تُسجَّل الحالة في <strong>قائمة انتظار</strong> وتُربط بالشيت الرئيسي.
       </div>
 
       <form id="adminBookForm">
@@ -318,6 +318,7 @@
     const AUTO_REFRESH_MS = 5000;
     const DEFAULT_CLOSE_MSG = 'نعتذر عن عدم العمل في هذا اليوم لمذيد من التفاصيل تواصل برقم العياده 0100 849 6011';
     const CLOSED_DAYS_STORAGE_KEY = 'clinic_closed_days_v1';
+    const UNLIMITED_STORAGE_KEY = 'clinic_admin_unlimited_v1';
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
     const SLOT_ORDER = [
       '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
@@ -383,6 +384,24 @@
     function saveClosedDaysMap(map) {
       try {
         localStorage.setItem(CLOSED_DAYS_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function loadUnlimitedBookings() {
+      try {
+        const raw = localStorage.getItem(UNLIMITED_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveUnlimitedBooking(row) {
+      try {
+        const list = loadUnlimitedBookings();
+        list.push(row);
+        localStorage.setItem(UNLIMITED_STORAGE_KEY, JSON.stringify(list.slice(-500)));
       } catch (_) {}
     }
 
@@ -459,6 +478,36 @@
         paidAmount: Number(row.paidAmount ?? row.paid ?? row['المدفوع'] ?? 0),
         status: row.status || row['الحالة'] || 'مؤكد'
       };
+    }
+
+    function bookingSignature(b) {
+      const row = normalizeBookingRow(b);
+      return [
+        row.date,
+        row.slot,
+        String(row.name || '').trim(),
+        String(row.code || '').trim(),
+        String(row.phone || '').trim(),
+        row.bed
+      ].join('|');
+    }
+
+    function mergeBookingSources(remoteBookings, targetDate, allDates) {
+      const targetIso = normalizeDateIso(targetDate);
+      const localUnlimited = loadUnlimitedBookings().map(normalizeBookingRow);
+      const combined = [...(remoteBookings || []).map(normalizeBookingRow), ...localUnlimited];
+      const seen = new Set();
+      const unique = [];
+
+      combined.forEach(b => {
+        if (!allDates && targetIso && b.date !== targetIso) return;
+        const sig = bookingSignature(b);
+        if (seen.has(sig)) return;
+        seen.add(sig);
+        unique.push(b);
+      });
+
+      return unique;
     }
 
     function setToday() {
@@ -584,7 +633,7 @@
       const targetIso = normalizeDateIso(targetDate);
       const map = new Map();
       SLOT_ORDER.forEach(slot => {
-        map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        map.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
       });
 
       (bookings || []).forEach(raw => {
@@ -595,13 +644,15 @@
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!map.has(slot)) {
-          map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+          map.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
         }
         const entry = map.get(slot);
         const bed = normalizeBedName(b.bed);
         if (BEDS.indexOf(bed) !== -1) {
           if (entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
           entry.bookedCount += 1;
+        } else {
+          entry.waitlistCount += 1;
         }
       });
 
@@ -619,7 +670,8 @@
             slot: normalizeSlotDisplay(item.slot || item.time),
             usedBeds: Array.isArray(item.usedBeds)
               ? item.usedBeds.map(normalizeBedName).filter(b => BEDS.indexOf(b) !== -1)
-              : []
+              : [],
+            waitlistCount: Number(item.waitlistCount || 0)
           }))
         : buildFallbackSchedule(bookings, targetIso);
 
@@ -627,6 +679,9 @@
       base.forEach(item => {
         bySlot.set(normalizeSlotDisplay(item.slot), item);
       });
+
+      const slotTotals = new Map();
+      const slotWaitlist = new Map();
 
       (bookings || []).forEach(raw => {
         const b = normalizeBookingRow(raw);
@@ -636,26 +691,29 @@
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!bySlot.has(slot)) {
-          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
         }
         const entry = bySlot.get(slot);
         const bed = normalizeBedName(b.bed);
         if (BEDS.indexOf(bed) !== -1 && entry.usedBeds.indexOf(bed) === -1) {
           entry.usedBeds.push(bed);
         }
-        const currentBooked = Number(entry.bookedCount ?? entry.booked ?? 0);
-        if (currentBooked < entry.usedBeds.length) {
-          entry.bookedCount = entry.usedBeds.length;
+        slotTotals.set(slot, (slotTotals.get(slot) || 0) + 1);
+        if (bed === 'قائمة انتظار' || status.indexOf('انتظار') !== -1) {
+          slotWaitlist.set(slot, (slotWaitlist.get(slot) || 0) + 1);
         }
       });
 
       return Array.from(bySlot.values()).map(entry => {
         const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
-        const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length);
+        const totalForSlot = slotTotals.get(entry.slot) || 0;
+        const waitlistCount = slotWaitlist.get(entry.slot) || 0;
+        const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length, totalForSlot);
         return {
           ...entry,
+          waitlistCount,
           bookedCount,
-          availableCount: Math.max(0, maxAllowed - bookedCount)
+          availableCount: Math.max(0, maxAllowed - entry.usedBeds.length)
         };
       });
     }
@@ -679,7 +737,7 @@
         return { cls: 'free', label: s };
       }
 
-      if (bookedCount >= maxAllowed) return { cls: 'blocked', label: 'مغلق' };
+      if (usedBeds.length >= maxAllowed) return { cls: 'blocked', label: 'مغلق' };
       if (usedBeds.indexOf('غرفة الكشف') !== -1 && bed === 'سرير 1') return { cls: 'blocked', label: 'مغلق' };
       if (usedBeds.indexOf('سرير 1') !== -1 && bed === 'غرفة الكشف') return { cls: 'blocked', label: 'مغلق' };
 
@@ -694,9 +752,27 @@
     }
 
     function pickCompliantAssignment(date, slot, requestedBed) {
+      const targetIso = normalizeDateIso(date);
       const slotLabel = normalizeSlotDisplay(slot);
-      const slotItem = currentSchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel);
-      const isDayClosed = Boolean(getClosedDayInfo(date));
+      const isDayClosed = Boolean(getClosedDayInfo(targetIso));
+
+      const slotBookings = currentBookings.filter(b => {
+        const row = normalizeBookingRow(b);
+        const st = String(row.status || '').trim();
+        return row.date === targetIso && row.slot === slotLabel && st.indexOf('ملغي') === -1 && st.indexOf('مرفوض') === -1;
+      });
+      const usedFromBookings = slotBookings.map(b => normalizeBedName(b.bed)).filter(bed => BEDS.indexOf(bed) !== -1);
+
+      const baseSlotItem = currentSchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel) || {
+        slot: slotLabel,
+        usedBeds: [],
+        bookedCount: 0,
+        maxAllowed: 5
+      };
+      const slotItem = {
+        ...baseSlotItem,
+        usedBeds: Array.from(new Set([...(baseSlotItem.usedBeds || []).map(normalizeBedName), ...usedFromBookings]))
+      };
 
       if (requestedBed === 'WAITLIST' || isDayClosed) {
         return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
@@ -731,18 +807,20 @@
       ordered.forEach(item => {
         const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
         const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const waitlistCount = Number(item.waitlistCount || 0);
         const availableCount = isDayClosed
           ? 0
-          : Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+          : Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - (item.usedBeds || []).length));
         const cells = BEDS.map(bed => {
           const st = resolveBedState(item, bed, isDayClosed);
           return `<td class="${st.cls}">${st.label}</td>`;
         }).join('');
+        const extraNote = waitlistCount > 0 ? ` <span class="muted">(انتظار: ${waitlistCount})</span>` : '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td><strong>${normalizeSlotDisplay(item.slot || item.time)}</strong></td>
           ${cells}
-          <td dir="ltr">${bookedCount} / ${maxAllowed}</td>
+          <td dir="ltr">${bookedCount} / ${maxAllowed}${extraNote}</td>
           <td>${availableCount}</td>
         `;
         scheduleBody.appendChild(tr);
@@ -836,9 +914,7 @@
         const responses = await Promise.all(requests);
         const sortedData = await responses[0].json();
         const rawBookings = extractBookingsArray(sortedData).map(normalizeBookingRow);
-        const bookings = allDates
-          ? rawBookings
-          : rawBookings.filter(b => !b.date || b.date === dateVal);
+        const bookings = mergeBookingSources(rawBookings, dateVal, allDates);
         renderSorted(bookings);
 
         let baseSchedule = [];
@@ -867,10 +943,12 @@
           ? `تم عرض جميع الأيام (${currentBookings.length} حجز) — آخر تحديث ${timeNow}`
           : `تم التحديث لتاريخ ${dateVal} — آخر تحديث ${timeNow}`;
       } catch (_) {
+        const fallbackBookings = mergeBookingSources(currentBookings, dateVal, allDates);
+        renderSorted(fallbackBookings);
         if (dateVal) {
-          renderSchedule(buildFallbackSchedule(currentBookings, dateVal));
+          renderSchedule(buildFallbackSchedule(fallbackBookings, dateVal));
         }
-        statusText.textContent = 'تعذر التحميل — راجع نشر الإصدار 7.';
+        statusText.textContent = 'تعذر التحميل من الشيت — عرض البيانات المدمجة محلياً.';
       } finally {
         isFetching = false;
       }
@@ -924,20 +1002,19 @@
 
       try {
         await sendToApi(payload);
+        saveUnlimitedBooking(payload);
         syncBookingLinks();
 
-        const optimisticList = showingAllDates
-          ? [...currentBookings, payload]
-          : [...currentBookings.filter(b => normalizeDateIso(b.date) === date), payload];
-        renderSorted(optimisticList);
-        renderSchedule(mergeBookingsIntoSchedule(currentSchedule, optimisticList, date));
+        const mergedList = mergeBookingSources([...currentBookings, payload], date, showingAllDates);
+        renderSorted(mergedList);
+        renderSchedule(mergeBookingsIntoSchedule(currentSchedule, mergedList, date));
 
         if (assignment.compliantWaitlist) {
           qbMsg.className = 'msg-warn';
-          qbMsg.textContent = 'تم تسجيل الحالة في «قائمة انتظار» لنفس الساعة بدون أي تعارض على الأسرّة.';
+          qbMsg.textContent = 'تم تسجيل الحالة في «قائمة انتظار» وربطها بمتابعة الأسرّة والمواعيد.';
         } else {
           qbMsg.className = 'msg-ok';
-          qbMsg.textContent = `تم تثبيت الحالة على (${assignment.bed}) وربطها بالشيت الرئيسي.`;
+          qbMsg.textContent = `تم تثبيت الحالة على (${assignment.bed}) وربطها بمتابعة الأسرّة والمواعيد.`;
         }
 
         qbName.value = '';
