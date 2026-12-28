@@ -17,6 +17,8 @@
       --ok-text: #065f46;
       --err-bg: #fef2f2;
       --err-text: #991b1b;
+      --pay-bg: #f0fdfa;
+      --pay-border: #99f6e4;
     }
     * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
@@ -63,6 +65,32 @@
     .btn-primary { background: var(--primary); color: #fff; width: 100%; margin-top: 16px; }
     .btn-primary:hover { background: var(--primary-dark); }
     .btn-secondary { background: #e5e7eb; color: #111827; white-space: nowrap; }
+    .payment-box {
+      margin-top: 4px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--pay-bg);
+      border: 1px solid var(--pay-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--primary-dark);
+    }
+    .payment-num { font-weight: bold; direction: ltr; unicode-bidi: embed; }
+    .copy-btn {
+      background: #ffffff;
+      color: var(--primary-dark);
+      border: 1px solid #5eead4;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .hidden { display: none; }
     .alert {
       margin-top: 14px;
       padding: 12px 14px;
@@ -154,14 +182,17 @@
           <div class="field">
             <label for="paymentStatus">حالة الدفع</label>
             <select id="paymentStatus" name="paymentStatus">
-  <option value="نقدي">نقدي</option>
-  <option value="فودافون كاش">فودافون كاش</option>
-  <option value="إنستاباي">إنستاباي</option>
-</select>
-
-</select>
-
+              <option value="نقدي">نقدي</option>
+              <option value="فودافون كاش">فودافون كاش</option>
+              <option value="إنستاباي">إنستاباي</option>
             </select>
+            <div class="payment-box hidden" id="paymentBox">
+              <div>
+                <span id="paymentLabel">رقم التحويل:</span>
+                <span class="payment-num" id="paymentNumber"></span>
+              </div>
+              <button type="button" class="copy-btn" id="copyPaymentBtn">نسخ الرقم</button>
+            </div>
           </div>
 
           <div class="field">
@@ -180,15 +211,56 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
 
+    const PAYMENT_NUMBERS = {
+      'فودافون كاش': '01096076997',
+      'إنستاباي': '01016470479'
+    };
+
     const dateInput = document.getElementById('date');
     const slotSelect = document.getElementById('slot');
     const bedSelect = document.getElementById('bed');
     const phoneInput = document.getElementById('phone');
     const nameInput = document.getElementById('name');
+    const paymentSelect = document.getElementById('paymentStatus');
+    const paymentBox = document.getElementById('paymentBox');
+    const paymentLabel = document.getElementById('paymentLabel');
+    const paymentNumber = document.getElementById('paymentNumber');
+    const copyPaymentBtn = document.getElementById('copyPaymentBtn');
     const codeHint = document.getElementById('patientCodeHint');
     const alertBox = document.getElementById('alertBox');
     const submitBtn = document.getElementById('submitBtn');
     const lookupBtn = document.getElementById('lookupBtn');
+
+    function updatePaymentDisplay() {
+      const val = paymentSelect.value;
+      const num = PAYMENT_NUMBERS[val];
+      copyPaymentBtn.textContent = 'نسخ الرقم';
+      if (!num) {
+        paymentBox.classList.add('hidden');
+        paymentNumber.textContent = '';
+        return;
+      }
+      paymentLabel.textContent = `تحويل ${val}: `;
+      paymentNumber.textContent = num;
+      paymentBox.classList.remove('hidden');
+    }
+
+    copyPaymentBtn.addEventListener('click', async () => {
+      const num = paymentNumber.textContent.trim();
+      if (!num) return;
+      try {
+        await navigator.clipboard.writeText(num);
+        copyPaymentBtn.textContent = 'تم النسخ';
+      } catch (_) {
+        const temp = document.createElement('input');
+        temp.value = num;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        copyPaymentBtn.textContent = 'تم النسخ';
+      }
+    });
 
     function showAlert(type, html) {
       alertBox.className = 'alert ' + type;
@@ -284,6 +356,7 @@
       }
     }
 
+    paymentSelect.addEventListener('change', updatePaymentDisplay);
     lookupBtn.addEventListener('click', lookupPatient);
     phoneInput.addEventListener('blur', lookupPatient);
     dateInput.addEventListener('change', refreshFreeBeds);
@@ -302,7 +375,7 @@
         bed: bedSelect.value,
         sessionType: document.getElementById('sessionType').value,
         sessionNo: document.getElementById('sessionNo').value,
-        paymentStatus: document.getElementById('paymentStatus').value,
+        paymentStatus: paymentSelect.value,
         paidAmount: Number(document.getElementById('paidAmount').value || 0)
       };
 
@@ -335,6 +408,7 @@
     });
 
     setDefaultDate();
+    updatePaymentDisplay();
     refreshFreeBeds();
   </script>
 </body>
