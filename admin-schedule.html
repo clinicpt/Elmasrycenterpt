@@ -387,9 +387,10 @@
     }
 
     function getClosedDayInfo(dateStr) {
-      if (!dateStr) return null;
+      const iso = normalizeDateIso(dateStr);
+      if (!iso) return null;
       const map = loadClosedDaysMap();
-      const entry = map[dateStr];
+      const entry = map[iso];
       if (!entry || !entry.closed) return null;
       return { closed: true, message: entry.message || DEFAULT_CLOSE_MSG };
     }
@@ -397,7 +398,7 @@
     function syncClosedBanner(dateStr) {
       const info = getClosedDayInfo(dateStr);
       if (info && !showingAllDates) {
-        closedDayBanner.textContent = `اليوم (${dateStr}) مغلق للحجز: ${info.message}`;
+        closedDayBanner.textContent = `اليوم (${normalizeDateIso(dateStr)}) مغلق للحجز: ${info.message}`;
         closedDayBanner.classList.remove('hidden');
         closeMsgInput.value = info.message;
       } else {
@@ -409,6 +410,55 @@
     function getTodayIso() {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function normalizeDateIso(val) {
+      if (!val) return '';
+      const raw = String(val).replace(/[\u200e\u200f]/g, '').trim();
+      const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${String(isoMatch[2]).padStart(2, '0')}-${String(isoMatch[3]).padStart(2, '0')}`;
+      }
+      const dmyMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmyMatch) {
+        return `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+      }
+      const parsed = new Date(raw);
+      if (!isNaN(parsed.getTime())) {
+        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      }
+      return raw;
+    }
+
+    function extractBookingsArray(data) {
+      if (!data) return [];
+      if (Array.isArray(data.bookings)) return data.bookings;
+      if (Array.isArray(data.rows)) return data.rows;
+      if (Array.isArray(data.data)) return data.data;
+      return [];
+    }
+
+    function normalizeBookingRow(b) {
+      const row = b && typeof b === 'object' ? b : {};
+      const dateIso = normalizeDateIso(row.date || row.bookingDate || row['التاريخ'] || '');
+      const slotNorm = normalizeSlotDisplay(row.slot || row.time || row['الساعة'] || '');
+      const bedNorm = normalizeBedName(row.bed || row.room || row['السرير'] || '');
+      const paymentLabel = row.paymentMethod || row.paymentStatus || row['طريقة الدفع'] || row['الدفع'] || '';
+      return {
+        ...row,
+        date: dateIso,
+        slot: slotNorm,
+        bed: bedNorm,
+        name: row.name || row.patientName || row['اسم المريض'] || '',
+        code: row.code || row.patientCode || row['كود المريض'] || '',
+        phone: row.phone || row['رقم الهاتف'] || '',
+        sessionType: row.sessionType || row['نوع الجلسة'] || '',
+        sessionNo: row.sessionNo || row['رقم الجلسة'] || '',
+        paymentMethod: paymentLabel,
+        paymentStatus: paymentLabel,
+        paidAmount: Number(row.paidAmount ?? row.paid ?? row['المدفوع'] ?? 0),
+        status: row.status || row['الحالة'] || 'مؤكد'
+      };
     }
 
     function setToday() {
@@ -468,8 +518,8 @@
 
     function sortByTime(bookings) {
       return [...bookings].sort((a, b) => {
-        const da = String(a.date || '');
-        const db = String(b.date || '');
+        const da = normalizeDateIso(a.date || '');
+        const db = normalizeDateIso(b.date || '');
         if (da !== db) return da < db ? -1 : 1;
         const ra = slotRank(a.slot);
         const rb = slotRank(b.slot);
@@ -479,7 +529,7 @@
     }
 
     function renderSorted(bookings) {
-      currentBookings = sortByTime(Array.isArray(bookings) ? bookings : []);
+      currentBookings = sortByTime((Array.isArray(bookings) ? bookings : []).map(normalizeBookingRow));
       sortedBody.innerHTML = '';
 
       let totalPaid = 0;
@@ -531,13 +581,15 @@
     }
 
     function buildFallbackSchedule(bookings, targetDate) {
+      const targetIso = normalizeDateIso(targetDate);
       const map = new Map();
       SLOT_ORDER.forEach(slot => {
         map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
       });
 
-      (bookings || []).forEach(b => {
-        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+      (bookings || []).forEach(raw => {
+        const b = normalizeBookingRow(raw);
+        if (targetIso && b.date !== targetIso) return;
         const status = String(b.status || '').trim();
         if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
 
@@ -560,6 +612,7 @@
     }
 
     function mergeBookingsIntoSchedule(schedule, bookings, targetDate) {
+      const targetIso = normalizeDateIso(targetDate);
       const base = Array.isArray(schedule) && schedule.length > 0
         ? schedule.map(item => ({
             ...item,
@@ -568,15 +621,16 @@
               ? item.usedBeds.map(normalizeBedName).filter(b => BEDS.indexOf(b) !== -1)
               : []
           }))
-        : buildFallbackSchedule(bookings, targetDate);
+        : buildFallbackSchedule(bookings, targetIso);
 
       const bySlot = new Map();
       base.forEach(item => {
         bySlot.set(normalizeSlotDisplay(item.slot), item);
       });
 
-      (bookings || []).forEach(b => {
-        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+      (bookings || []).forEach(raw => {
+        const b = normalizeBookingRow(raw);
+        if (targetIso && b.date !== targetIso) return;
         const status = String(b.status || '').trim();
         if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
 
@@ -723,7 +777,7 @@
     }
 
     async function setDayClosure(closed) {
-      const targetDate = closeDateInput.value || datePicker.value || getTodayIso();
+      const targetDate = normalizeDateIso(closeDateInput.value || datePicker.value || getTodayIso());
       const message = (closeMsgInput.value || DEFAULT_CLOSE_MSG).trim() || DEFAULT_CLOSE_MSG;
 
       const map = loadClosedDaysMap();
@@ -764,7 +818,7 @@
       if (isFetching) return;
       isFetching = true;
       showingAllDates = allDates;
-      const dateVal = datePicker.value;
+      const dateVal = normalizeDateIso(datePicker.value);
       syncClosedBanner(dateVal);
       if (!silent) statusText.textContent = 'جاري التحديث...';
 
@@ -781,7 +835,10 @@
 
         const responses = await Promise.all(requests);
         const sortedData = await responses[0].json();
-        const bookings = sortedData.ok ? sortedData.bookings : [];
+        const rawBookings = extractBookingsArray(sortedData).map(normalizeBookingRow);
+        const bookings = allDates
+          ? rawBookings
+          : rawBookings.filter(b => !b.date || b.date === dateVal);
         renderSorted(bookings);
 
         let baseSchedule = [];
@@ -824,7 +881,7 @@
       const name = qbName.value.trim();
       const code = qbCode.value.trim();
       const phone = qbPhone.value.trim();
-      const date = qbDate.value || datePicker.value;
+      const date = normalizeDateIso(qbDate.value || datePicker.value);
       const slot = normalizeSlotDisplay(qbSlot.value);
 
       if (!name && !code && !phone) {
@@ -833,7 +890,7 @@
         return;
       }
 
-      if (datePicker.value !== date) {
+      if (normalizeDateIso(datePicker.value) !== date) {
         datePicker.value = date;
         await loadData(false, true);
       }
@@ -868,6 +925,13 @@
       try {
         await sendToApi(payload);
         syncBookingLinks();
+
+        const optimisticList = showingAllDates
+          ? [...currentBookings, payload]
+          : [...currentBookings.filter(b => normalizeDateIso(b.date) === date), payload];
+        renderSorted(optimisticList);
+        renderSchedule(mergeBookingsIntoSchedule(currentSchedule, optimisticList, date));
+
         if (assignment.compliantWaitlist) {
           qbMsg.className = 'msg-warn';
           qbMsg.textContent = 'تم تسجيل الحالة في «قائمة انتظار» لنفس الساعة بدون أي تعارض على الأسرّة.';
@@ -880,7 +944,7 @@
         qbCode.value = '';
         qbPhone.value = '';
         qbSessionNo.value = '';
-        setTimeout(() => loadData(showingAllDates, true), 1200);
+        setTimeout(() => loadData(showingAllDates, true), 1500);
       } catch (err) {
         qbMsg.className = 'msg-err';
         qbMsg.textContent = `تعذر حفظ الحجز: ${err && err.message ? err.message : 'تحقق من Apps Script'}`;
