@@ -186,9 +186,9 @@
     </div>
 
     <div class="card" id="quickBookCard">
-      <h2>إضافة حالة (عدد غير محدود — بدون تعارض ولا كسر قواعد)</h2>
+      <h2>إضافة حالة (بدون تعارض ولا كسر قواعد)</h2>
       <div class="muted">
-        مرتبط مباشرة بالمواعيد المحجوزة ومتابعة الأسرّة. يتم اختيار أول سرير متاح فعلياً بدون تعارض، ولو الساعة مكتملة تُسجَّل الحالة في <strong>قائمة انتظار</strong> وتُربط بالشيت الرئيسي.
+        مرتبط مباشرة بالمواعيد المحجوزة ومتابعة الأسرّة. يتم اختيار أول سرير متاح فعلياً بدون تعارض، ولو الساعة مكتملة أو السرير مشغول يتم رفض الحجز.
       </div>
 
       <form id="adminBookForm">
@@ -237,7 +237,6 @@
               <option value="سرير 3">سرير 3</option>
               <option value="سرير 4">سرير 4</option>
               <option value="سرير 6">سرير 6</option>
-              <option value="WAITLIST">قائمة انتظار (بدون سرير)</option>
             </select>
           </div>
           <div class="field">
@@ -528,7 +527,7 @@
       const d = qbDate.value || datePicker.value || getTodayIso();
       params.set('date', d);
       if (qbSlot.value) params.set('slot', qbSlot.value);
-      if (qbBed.value && qbBed.value !== 'AUTO' && qbBed.value !== 'WAITLIST') params.set('bed', qbBed.value);
+      if (qbBed.value && qbBed.value !== 'AUTO') params.set('bed', qbBed.value);
       if (qbSessionType.value) params.set('sessionType', qbSessionType.value);
       if (qbPaymentMethod.value) params.set('paymentMethod', qbPaymentMethod.value);
       if (qbName.value.trim()) params.set('name', qbName.value.trim());
@@ -636,7 +635,7 @@
       const targetIso = normalizeDateIso(targetDate);
       const map = new Map();
       SLOT_ORDER.forEach(slot => {
-        map.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
+        map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
       });
 
       (bookings || []).forEach(raw => {
@@ -647,15 +646,12 @@
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!map.has(slot)) {
-          map.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
+          map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
         }
         const entry = map.get(slot);
         const bed = normalizeBedName(b.bed);
-        if (BEDS.indexOf(bed) !== -1) {
-          if (entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
-          entry.bookedCount += 1;
-        } else {
-          entry.waitlistCount += 1;
+        if (BEDS.indexOf(bed) !== -1 && entry.usedBeds.indexOf(bed) === -1) {
+          entry.usedBeds.push(bed);
           entry.bookedCount += 1;
         }
       });
@@ -674,8 +670,7 @@
             slot: normalizeSlotDisplay(item.slot || item.time),
             usedBeds: Array.isArray(item.usedBeds)
               ? item.usedBeds.map(normalizeBedName).filter(b => BEDS.indexOf(b) !== -1)
-              : [],
-            waitlistCount: Number(item.waitlistCount || 0)
+              : []
           }))
         : buildFallbackSchedule(bookings, targetIso);
 
@@ -685,7 +680,6 @@
       });
 
       const slotTotals = new Map();
-      const slotWaitlist = new Map();
 
       (bookings || []).forEach(raw => {
         const b = normalizeBookingRow(raw);
@@ -695,7 +689,7 @@
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!bySlot.has(slot)) {
-          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, waitlistCount: 0, maxAllowed: 5 });
+          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
         }
         const entry = bySlot.get(slot);
         const bed = normalizeBedName(b.bed);
@@ -703,19 +697,14 @@
           entry.usedBeds.push(bed);
         }
         slotTotals.set(slot, (slotTotals.get(slot) || 0) + 1);
-        if (bed === 'قائمة انتظار' || status.indexOf('انتظار') !== -1) {
-          slotWaitlist.set(slot, (slotWaitlist.get(slot) || 0) + 1);
-        }
       });
 
       return Array.from(bySlot.values()).map(entry => {
         const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
         const totalForSlot = slotTotals.get(entry.slot) || 0;
-        const waitlistCount = slotWaitlist.get(entry.slot) || 0;
         const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length, totalForSlot);
         return {
           ...entry,
-          waitlistCount,
           bookedCount,
           availableCount: Math.max(0, maxAllowed - entry.usedBeds.length)
         };
@@ -759,29 +748,29 @@
       const targetIso = normalizeDateIso(date);
       const slotLabel = normalizeSlotDisplay(slot);
       const isDayClosed = Boolean(getClosedDayInfo(targetIso));
+      if (isDayClosed) {
+        return { ok: false, error: 'اليوم مغلق للحجز ولا يمكن إضافة حالة عليه.' };
+      }
+
       const dayBookings = getEffectiveBookings(targetIso, false);
       const daySchedule = mergeBookingsIntoSchedule(currentSchedule, dayBookings, targetIso);
       const slotItem = daySchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel);
 
-      if (requestedBed === 'WAITLIST' || isDayClosed) {
-        return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
-      }
-
       if (requestedBed === 'AUTO') {
         for (const candidate of BEDS) {
           if (isBedAvailableInSlot(slotItem, candidate, false)) {
-            return { bed: candidate, status: qbStatus.value || 'مؤكد', compliantWaitlist: false };
+            return { ok: true, bed: candidate, status: qbStatus.value || 'مؤكد' };
           }
         }
-        return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
+        return { ok: false, error: 'لا يوجد سرير متاح في هذه الساعة بدون تعارض.' };
       }
 
       const bed = normalizeBedName(requestedBed);
       if (isBedAvailableInSlot(slotItem, bed, false)) {
-        return { bed, status: qbStatus.value || 'مؤكد', compliantWaitlist: false };
+        return { ok: true, bed, status: qbStatus.value || 'مؤكد' };
       }
 
-      return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
+      return { ok: false, error: `(${bed}) غير متاح في هذه الساعة.` };
     }
 
     function renderSchedule(schedule) {
@@ -796,7 +785,6 @@
       ordered.forEach(item => {
         const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
         const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
-        const waitlistCount = Number(item.waitlistCount || 0);
         const availableCount = isDayClosed
           ? 0
           : Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - (item.usedBeds || []).length));
@@ -804,12 +792,11 @@
           const st = resolveBedState(item, bed, isDayClosed);
           return `<td class="${st.cls}">${st.label}</td>`;
         }).join('');
-        const extraNote = waitlistCount > 0 ? ` <span class="muted">(انتظار: ${waitlistCount})</span>` : '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td><strong>${normalizeSlotDisplay(item.slot || item.time)}</strong></td>
           ${cells}
-          <td dir="ltr">${bookedCount} / ${maxAllowed}${extraNote}</td>
+          <td dir="ltr">${bookedCount} / ${maxAllowed}</td>
           <td>${availableCount}</td>
         `;
         scheduleBody.appendChild(tr);
@@ -970,6 +957,11 @@
       }
 
       const assignment = pickCompliantAssignment(date, slot, qbBed.value);
+      if (!assignment.ok) {
+        qbMsg.className = 'msg-err';
+        qbMsg.textContent = assignment.error;
+        return;
+      }
 
       const payload = {
         clientId: `adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -978,11 +970,11 @@
         adminPin: ADMIN_PIN,
         adminOverride: false,
         overrideLimit: false,
-        waitlist: assignment.compliantWaitlist,
+        waitlist: false,
         date,
         slot,
         bed: assignment.bed,
-        name: name || code || phone,
+        name: name || 'بدون اسم',
         code,
         phone,
         sessionType: qbSessionType.value,
@@ -1004,13 +996,8 @@
 
         await sendToApi(payload);
 
-        if (assignment.compliantWaitlist) {
-          qbMsg.className = 'msg-warn';
-          qbMsg.textContent = 'تم تسجيل الحالة في «قائمة انتظار» وربطها بمتابعة الأسرّة والمواعيد.';
-        } else {
-          qbMsg.className = 'msg-ok';
-          qbMsg.textContent = `تم تثبيت الحالة على (${assignment.bed}) وربطها بمتابعة الأسرّة والمواعيد.`;
-        }
+        qbMsg.className = 'msg-ok';
+        qbMsg.textContent = `تم تثبيت الحالة على (${assignment.bed}) وربطها بمتابعة الأسرّة والمواعيد.`;
 
         qbName.value = '';
         qbCode.value = '';
