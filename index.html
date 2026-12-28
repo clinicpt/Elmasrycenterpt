@@ -174,7 +174,7 @@
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwQheQhNxdwoYLaVPXIjJWBR2Xr5R-4RUlil712kVtW-6GsEs7sZOPzdAbn6MTwuuKK/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
 
     const dateInput = document.getElementById('date');
     const slotSelect = document.getElementById('slot');
@@ -190,6 +190,10 @@
       alertBox.className = 'alert ' + type;
       alertBox.innerHTML = html;
     }
+
+    window.addEventListener('error', (e) => {
+      showAlert('err', 'حدث خطأ في الصفحة: ' + (e.message || 'غير معروف'));
+    });
 
     function setDefaultDate() {
       const saved = new URLSearchParams(location.search).get('date');
@@ -236,7 +240,6 @@
 
         const freeBeds = Array.isArray(row.freeBeds) ? row.freeBeds : [];
         const slotsObj = row.slots && typeof row.slots === 'object' ? row.slots : null;
-        const currentBed = bedSelect.value;
 
         Array.from(bedSelect.options).forEach(opt => {
           let isFree = true;
