@@ -27,13 +27,15 @@
     h1, h2 { margin: 0 0 10px; color: var(--primary-dark); }
     h1 { font-size: 20px; }
     h2 { font-size: 17px; }
-    input, button, a.btn {
+    input, select, button, a.btn {
       padding: 9px 13px;
       border-radius: 10px;
       border: 1px solid #cbd5e1;
       font-size: 14px;
       text-decoration: none;
       cursor: pointer;
+      background: #fff;
+      color: #111827;
     }
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
     button.primary:hover { background: var(--primary-dark); }
@@ -43,6 +45,44 @@
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .stats { display: flex; flex-wrap: wrap; gap: 10px; }
     .pill { background: #f0fdfa; border: 1px solid #99f6e4; color: var(--primary-dark); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
+    .closed-banner {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-weight: bold;
+      margin-bottom: 12px;
+    }
+    .close-grid {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 10px;
+      align-items: end;
+      margin-top: 10px;
+    }
+    @media (max-width: 720px) {
+      .close-grid { grid-template-columns: 1fr; }
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .field label { display: block; font-size: 12px; color: #374151; margin-bottom: 4px; font-weight: bold; }
+    .field input, .field select { width: 100%; }
+    .form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+    }
+    .msg-ok { color: #065f46; font-size: 13px; font-weight: bold; }
+    .msg-warn { color: #92400e; font-size: 13px; font-weight: bold; }
+    .msg-err { color: #b91c1c; font-size: 13px; font-weight: bold; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 14px; }
     th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: center; }
@@ -55,7 +95,7 @@
     .muted { font-size: 13px; color: #4b5563; }
     @media print {
       body { background: #fff; padding: 0; }
-      .lock-box, .controls, .danger, .secondary { display: none !important; }
+      .lock-box, .controls, .danger, .secondary, #quickBookCard, #closeDayCard { display: none !important; }
       .card { box-shadow: none; border: 0; }
     }
   </style>
@@ -81,11 +121,14 @@
           <button type="button" class="primary" id="refreshBtn">تحديث اليوم</button>
           <button type="button" class="secondary" id="autoToggleBtn">تلقائي: يعمل (5ث)</button>
           <button type="button" class="secondary" id="allDatesBtn">كل الأيام</button>
+          <a class="secondary btn" id="openBookingPageBtn" href="index.html" target="_blank">فتح صفحة الحجز</a>
           <button type="button" id="exportCsvBtn">تصدير CSV</button>
           <button type="button" id="printBtn">طباعة</button>
           <button type="button" class="danger" id="lockBtn">قفل</button>
         </div>
       </div>
+
+      <div id="closedDayBanner" class="closed-banner hidden"></div>
 
       <div class="stats">
         <div class="pill" id="countPill">إجمالي الحجوزات: 0</div>
@@ -93,6 +136,123 @@
         <div class="pill" id="slotsCountPill">ساعات مشغولة: 0</div>
         <div class="pill" id="modePill">الوضع: يوم محدد</div>
       </div>
+    </div>
+
+    <div class="card" id="closeDayCard">
+      <h2>إغلاق / فتح يوم كامل للحجز</h2>
+      <div class="muted">عند إغلاق اليوم يتم تعطيل إتاحة الأسرّة لليوم المحدد وعرض رسالة الاعتذار ورقم العيادة.</div>
+      <div class="close-grid">
+        <div class="field">
+          <label for="closeDateInput">تاريخ اليوم</label>
+          <input type="date" id="closeDateInput" />
+        </div>
+        <div class="field">
+          <label for="closeMsgInput">رسالة إغلاق اليوم</label>
+          <input type="text" id="closeMsgInput" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <div class="controls">
+          <button type="button" class="danger" id="closeDayBtn">إغلاق اليوم بالكامل</button>
+          <button type="button" class="secondary" id="openDayBtn">فتح اليوم (إلغاء الإغلاق)</button>
+          <button type="button" id="copyCloseMsgBtn">نسخ الرسالة</button>
+        </div>
+        <div id="closeDayMsg"></div>
+      </div>
+    </div>
+
+    <div class="card" id="quickBookCard">
+      <h2>إضافة حالة (عدد غير محدود — بدون تعارض ولا كسر قواعد)</h2>
+      <div class="muted">
+        يكفي إدخال الاسم أو الكود أو الهاتف. يتم اختيار أول سرير متاح تلقائياً بدون تعارض، ولو الساعة مكتملة تُسجَّل الحالة في <strong>قائمة انتظار</strong> وتُربط بالشيت الرئيسي.
+      </div>
+
+      <form id="adminBookForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="qbName">اسم المريض</label>
+            <input type="text" id="qbName" placeholder="مثال: أحمد محمود" />
+          </div>
+          <div class="field">
+            <label for="qbCode">كود المريض</label>
+            <input type="text" id="qbCode" placeholder="مثال: PT-016" />
+          </div>
+          <div class="field">
+            <label for="qbPhone">رقم الهاتف</label>
+            <input type="tel" id="qbPhone" dir="ltr" placeholder="010..." />
+          </div>
+          <div class="field">
+            <label for="qbDate">التاريخ</label>
+            <input type="date" id="qbDate" required />
+          </div>
+          <div class="field">
+            <label for="qbSlot">الساعة</label>
+            <select id="qbSlot" required>
+              <option value="08:00 ص">08:00 ص</option>
+              <option value="09:00 ص">09:00 ص</option>
+              <option value="10:00 ص">10:00 ص</option>
+              <option value="11:00 ص">11:00 ص</option>
+              <option value="12:00 م">12:00 م</option>
+              <option value="01:00 م">01:00 م</option>
+              <option value="02:00 م">02:00 م</option>
+              <option value="03:00 م">03:00 م</option>
+              <option value="04:00 م">04:00 م</option>
+              <option value="05:00 م">05:00 م</option>
+              <option value="06:00 م">06:00 م</option>
+              <option value="07:00 م">07:00 م</option>
+              <option value="08:00 م">08:00 م</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qbBed">السرير / الغرفة</label>
+            <select id="qbBed" required>
+              <option value="AUTO">تلقائي (أول سرير متاح بدون تعارض)</option>
+              <option value="غرفة الكشف">غرفة الكشف</option>
+              <option value="سرير 1">سرير 1</option>
+              <option value="سرير 2">سرير 2</option>
+              <option value="سرير 3">سرير 3</option>
+              <option value="سرير 4">سرير 4</option>
+              <option value="سرير 6">سرير 6</option>
+              <option value="WAITLIST">قائمة انتظار (بدون سرير)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qbSessionType">نوع الجلسة</label>
+            <input type="text" id="qbSessionType" value="جلسة علاج طبيعي" />
+          </div>
+          <div class="field">
+            <label for="qbSessionNo">رقم الجلسة</label>
+            <input type="text" id="qbSessionNo" placeholder="1" />
+          </div>
+          <div class="field">
+            <label for="qbPaymentStatus">حالة الدفع</label>
+            <select id="qbPaymentStatus">
+              <option value="مدفوع">مدفوع</option>
+              <option value="جزئي">جزئي</option>
+              <option value="غير مدفوع">غير مدفوع</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="qbPaidAmount">المدفوع (جنيه)</label>
+            <input type="number" id="qbPaidAmount" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="qbStatus">حالة الحجز</label>
+            <select id="qbStatus">
+              <option value="مؤكد">مؤكد</option>
+              <option value="منتظر">منتظر</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <div class="controls">
+            <button type="submit" class="primary" id="qbSubmitBtn">حفظ وربط بالشيت</button>
+            <button type="button" class="secondary" id="qbCopyLinkBtn">نسخ رابط الحجز المربوط</button>
+          </div>
+          <div id="qbMsg"></div>
+        </div>
+      </form>
     </div>
 
     <div class="card">
@@ -145,8 +305,11 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
+    const BOOKING_PAGE_URL = 'index.html';
     const ADMIN_PIN = '3112';
     const AUTO_REFRESH_MS = 5000;
+    const DEFAULT_CLOSE_MSG = 'نعتذر عن عدم العمل في هذا اليوم لمذيد من التفاصيل تواصل برقم العياده 0100 849 6011';
+    const CLOSED_DAYS_STORAGE_KEY = 'clinic_closed_days_v1';
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
     const SLOT_ORDER = [
       '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
@@ -160,6 +323,7 @@
     const pinErr = document.getElementById('pinErr');
     const datePicker = document.getElementById('datePicker');
     const statusText = document.getElementById('statusText');
+    const closedDayBanner = document.getElementById('closedDayBanner');
     const sortedBody = document.getElementById('sortedBody');
     const scheduleBody = document.getElementById('scheduleBody');
     const countPill = document.getElementById('countPill');
@@ -167,16 +331,103 @@
     const slotsCountPill = document.getElementById('slotsCountPill');
     const modePill = document.getElementById('modePill');
     const autoToggleBtn = document.getElementById('autoToggleBtn');
+    const openBookingPageBtn = document.getElementById('openBookingPageBtn');
+
+    const closeDateInput = document.getElementById('closeDateInput');
+    const closeMsgInput = document.getElementById('closeMsgInput');
+    const closeDayBtn = document.getElementById('closeDayBtn');
+    const openDayBtn = document.getElementById('openDayBtn');
+    const copyCloseMsgBtn = document.getElementById('copyCloseMsgBtn');
+    const closeDayMsg = document.getElementById('closeDayMsg');
+
+    const qbForm = document.getElementById('adminBookForm');
+    const qbName = document.getElementById('qbName');
+    const qbCode = document.getElementById('qbCode');
+    const qbPhone = document.getElementById('qbPhone');
+    const qbDate = document.getElementById('qbDate');
+    const qbSlot = document.getElementById('qbSlot');
+    const qbBed = document.getElementById('qbBed');
+    const qbSessionType = document.getElementById('qbSessionType');
+    const qbSessionNo = document.getElementById('qbSessionNo');
+    const qbPaymentStatus = document.getElementById('qbPaymentStatus');
+    const qbPaidAmount = document.getElementById('qbPaidAmount');
+    const qbStatus = document.getElementById('qbStatus');
+    const qbSubmitBtn = document.getElementById('qbSubmitBtn');
+    const qbMsg = document.getElementById('qbMsg');
 
     let currentBookings = [];
+    let currentSchedule = [];
     let showingAllDates = false;
     let autoRefreshEnabled = true;
     let refreshTimer = null;
     let isFetching = false;
 
-    function setToday() {
+    function loadClosedDaysMap() {
+      try {
+        const raw = localStorage.getItem(CLOSED_DAYS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveClosedDaysMap(map) {
+      try {
+        localStorage.setItem(CLOSED_DAYS_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function getClosedDayInfo(dateStr) {
+      if (!dateStr) return null;
+      const map = loadClosedDaysMap();
+      const entry = map[dateStr];
+      if (!entry || !entry.closed) return null;
+      return { closed: true, message: entry.message || DEFAULT_CLOSE_MSG };
+    }
+
+    function syncClosedBanner(dateStr) {
+      const info = getClosedDayInfo(dateStr);
+      if (info && !showingAllDates) {
+        closedDayBanner.textContent = `اليوم (${dateStr}) مغلق للحجز: ${info.message}`;
+        closedDayBanner.classList.remove('hidden');
+        closeMsgInput.value = info.message;
+      } else {
+        closedDayBanner.textContent = '';
+        closedDayBanner.classList.add('hidden');
+      }
+    }
+
+    function getTodayIso() {
       const now = new Date();
-      datePicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function setToday() {
+      const today = getTodayIso();
+      datePicker.value = today;
+      if (!qbDate.value) qbDate.value = today;
+      if (!closeDateInput.value) closeDateInput.value = today;
+      if (!closeMsgInput.value) closeMsgInput.value = DEFAULT_CLOSE_MSG;
+      syncClosedBanner(today);
+      syncBookingLinks();
+    }
+
+    function buildBookingLink() {
+      const params = new URLSearchParams();
+      const d = qbDate.value || datePicker.value || getTodayIso();
+      params.set('date', d);
+      if (qbSlot.value) params.set('slot', qbSlot.value);
+      if (qbBed.value && qbBed.value !== 'AUTO' && qbBed.value !== 'WAITLIST') params.set('bed', qbBed.value);
+      if (qbName.value.trim()) params.set('name', qbName.value.trim());
+      if (qbCode.value.trim()) params.set('code', qbCode.value.trim());
+      if (qbPhone.value.trim()) params.set('phone', qbPhone.value.trim());
+      params.set('admin', '1');
+      return `${BOOKING_PAGE_URL}?${params.toString()}`;
+    }
+
+    function syncBookingLinks() {
+      openBookingPageBtn.href = buildBookingLink();
     }
 
     function normalizeSlotDisplay(val) {
@@ -285,8 +536,10 @@
         }
         const entry = map.get(slot);
         const bed = normalizeBedName(b.bed);
-        if (bed && entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
-        entry.bookedCount += 1;
+        if (BEDS.indexOf(bed) !== -1) {
+          if (entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
+          entry.bookedCount += 1;
+        }
       });
 
       return Array.from(map.values()).map(entry => ({
@@ -300,7 +553,9 @@
         ? schedule.map(item => ({
             ...item,
             slot: normalizeSlotDisplay(item.slot || item.time),
-            usedBeds: Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName).filter(Boolean) : []
+            usedBeds: Array.isArray(item.usedBeds)
+              ? item.usedBeds.map(normalizeBedName).filter(b => BEDS.indexOf(b) !== -1)
+              : []
           }))
         : buildFallbackSchedule(bookings, targetDate);
 
@@ -320,7 +575,7 @@
         }
         const entry = bySlot.get(slot);
         const bed = normalizeBedName(b.bed);
-        if (bed && entry.usedBeds.indexOf(bed) === -1) {
+        if (BEDS.indexOf(bed) !== -1 && entry.usedBeds.indexOf(bed) === -1) {
           entry.usedBeds.push(bed);
         }
         const currentBooked = Number(entry.bookedCount ?? entry.booked ?? 0);
@@ -340,7 +595,9 @@
       });
     }
 
-    function resolveBedState(item, bed) {
+    function resolveBedState(item, bed, isDayClosed = false) {
+      if (isDayClosed) return { cls: 'blocked', label: 'مغلق' };
+
       const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName) : [];
       const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds.map(normalizeBedName) : [];
       const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
@@ -365,19 +622,55 @@
       return { cls: 'free', label: 'متاح' };
     }
 
+    function isBedAvailableInSlot(slotItem, bed, isDayClosed = false) {
+      if (isDayClosed) return false;
+      if (!slotItem) return true;
+      return resolveBedState(slotItem, bed, false).cls === 'free';
+    }
+
+    function pickCompliantAssignment(date, slot, requestedBed) {
+      const slotLabel = normalizeSlotDisplay(slot);
+      const slotItem = currentSchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel);
+      const isDayClosed = Boolean(getClosedDayInfo(date));
+
+      if (requestedBed === 'WAITLIST' || isDayClosed) {
+        return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
+      }
+
+      if (requestedBed === 'AUTO') {
+        for (const candidate of BEDS) {
+          if (isBedAvailableInSlot(slotItem, candidate, false)) {
+            return { bed: candidate, status: qbStatus.value || 'مؤكد', compliantWaitlist: false };
+          }
+        }
+        return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
+      }
+
+      const bed = normalizeBedName(requestedBed);
+      if (isBedAvailableInSlot(slotItem, bed, false)) {
+        return { bed, status: qbStatus.value || 'مؤكد', compliantWaitlist: false };
+      }
+
+      return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
+    }
+
     function renderSchedule(schedule) {
+      currentSchedule = Array.isArray(schedule) ? schedule : [];
       scheduleBody.innerHTML = '';
-      if (!Array.isArray(schedule) || schedule.length === 0) {
+      if (currentSchedule.length === 0) {
         scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
         return;
       }
-      const ordered = [...schedule].sort((a, b) => slotRank(a.slot || a.time) - slotRank(b.slot || b.time));
+      const isDayClosed = Boolean(getClosedDayInfo(datePicker.value));
+      const ordered = [...currentSchedule].sort((a, b) => slotRank(a.slot || a.time) - slotRank(b.slot || b.time));
       ordered.forEach(item => {
         const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
         const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
-        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+        const availableCount = isDayClosed
+          ? 0
+          : Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
         const cells = BEDS.map(bed => {
-          const st = resolveBedState(item, bed);
+          const st = resolveBedState(item, bed, isDayClosed);
           return `<td class="${st.cls}">${st.label}</td>`;
         }).join('');
         const tr = document.createElement('tr');
@@ -396,11 +689,72 @@
       return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
 
+    async function sendToApi(payload) {
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => null);
+        if (data && data.ok === false) {
+          throw new Error(data.error || 'رفض السكربت الطلب');
+        }
+      } catch (err) {
+        if (String(err && err.message || '').indexOf('رفض السكربت') !== -1) throw err;
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      }
+    }
+
+    async function setDayClosure(closed) {
+      const targetDate = closeDateInput.value || datePicker.value || getTodayIso();
+      const message = (closeMsgInput.value || DEFAULT_CLOSE_MSG).trim() || DEFAULT_CLOSE_MSG;
+
+      const map = loadClosedDaysMap();
+      if (closed) {
+        map[targetDate] = { closed: true, message, updatedAt: Date.now() };
+      } else {
+        delete map[targetDate];
+      }
+      saveClosedDaysMap(map);
+
+      datePicker.value = targetDate;
+      syncClosedBanner(targetDate);
+      renderSchedule(currentSchedule);
+
+      closeDayMsg.className = 'muted';
+      closeDayMsg.textContent = closed ? 'جاري إغلاق اليوم ومزامنة الشيت...' : 'جاري فتح اليوم ومزامنة الشيت...';
+
+      try {
+        await sendToApi({
+          action: closed ? 'close_day' : 'open_day',
+          source: 'admin-schedule',
+          adminPin: ADMIN_PIN,
+          date: targetDate,
+          closed,
+          closureMessage: message
+        });
+        closeDayMsg.className = closed ? 'msg-warn' : 'msg-ok';
+        closeDayMsg.textContent = closed
+          ? `تم إغلاق يوم ${targetDate} وحفظ الرسالة.`
+          : `تم فتح يوم ${targetDate} وإلغاء الإغلاق.`;
+      } catch (err) {
+        closeDayMsg.className = 'msg-err';
+        closeDayMsg.textContent = `تم الحفظ محلياً وتعذرت مزامنة الشيت: ${err && err.message ? err.message : ''}`;
+      }
+    }
+
     async function loadData(allDates = false, silent = false) {
       if (isFetching) return;
       isFetching = true;
       showingAllDates = allDates;
       const dateVal = datePicker.value;
+      syncClosedBanner(dateVal);
       if (!silent) statusText.textContent = 'جاري التحديث...';
 
       try {
@@ -422,8 +776,16 @@
         let baseSchedule = [];
         if (responses[1]) {
           const availData = await responses[1].json().catch(() => null);
-          if (availData && availData.ok && Array.isArray(availData.schedule)) {
-            baseSchedule = availData.schedule;
+          if (availData && availData.ok) {
+            if (availData.closed) {
+              const map = loadClosedDaysMap();
+              map[dateVal] = { closed: true, message: availData.closureMessage || DEFAULT_CLOSE_MSG };
+              saveClosedDaysMap(map);
+              syncClosedBanner(dateVal);
+            }
+            if (Array.isArray(availData.schedule)) {
+              baseSchedule = availData.schedule;
+            }
           }
         }
 
@@ -443,6 +805,75 @@
         statusText.textContent = 'تعذر التحميل — راجع نشر الإصدار 7.';
       } finally {
         isFetching = false;
+      }
+    }
+
+    async function submitAdminBooking(e) {
+      e.preventDefault();
+      const name = qbName.value.trim();
+      const code = qbCode.value.trim();
+      const phone = qbPhone.value.trim();
+      const date = qbDate.value || datePicker.value;
+      const slot = normalizeSlotDisplay(qbSlot.value);
+
+      if (!name && !code && !phone) {
+        qbMsg.className = 'msg-err';
+        qbMsg.textContent = 'أدخل على الأقل: اسم المريض أو كود المريض أو رقم الهاتف.';
+        return;
+      }
+
+      if (datePicker.value !== date) {
+        datePicker.value = date;
+        await loadData(false, true);
+      }
+
+      const assignment = pickCompliantAssignment(date, slot, qbBed.value);
+
+      const payload = {
+        action: 'admin_book',
+        source: 'admin-schedule',
+        adminPin: ADMIN_PIN,
+        adminOverride: false,
+        overrideLimit: false,
+        waitlist: assignment.compliantWaitlist,
+        date,
+        slot,
+        bed: assignment.bed,
+        name: name || code || phone,
+        code,
+        phone,
+        sessionType: qbSessionType.value.trim() || 'جلسة علاج طبيعي',
+        sessionNo: qbSessionNo.value.trim() || '',
+        paymentStatus: qbPaymentStatus.value,
+        paidAmount: Number(qbPaidAmount.value || 0),
+        status: assignment.status
+      };
+
+      qbSubmitBtn.disabled = true;
+      qbMsg.className = 'muted';
+      qbMsg.textContent = 'جاري حفظ الحالة وربطها بالشيت الرئيسي...';
+
+      try {
+        await sendToApi(payload);
+        syncBookingLinks();
+        if (assignment.compliantWaitlist) {
+          qbMsg.className = 'msg-warn';
+          qbMsg.textContent = 'تم تسجيل الحالة في «قائمة انتظار» لنفس الساعة بدون أي تعارض على الأسرّة.';
+        } else {
+          qbMsg.className = 'msg-ok';
+          qbMsg.textContent = `تم تثبيت الحالة على (${assignment.bed}) وربطها بالشيت الرئيسي.`;
+        }
+
+        qbName.value = '';
+        qbCode.value = '';
+        qbPhone.value = '';
+        qbSessionNo.value = '';
+        setTimeout(() => loadData(showingAllDates, true), 1200);
+      } catch (err) {
+        qbMsg.className = 'msg-err';
+        qbMsg.textContent = `تعذر حفظ الحجز: ${err && err.message ? err.message : 'تحقق من Apps Script'}`;
+      } finally {
+        qbSubmitBtn.disabled = false;
       }
     }
 
@@ -537,10 +968,48 @@
 
     document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
     document.getElementById('printBtn').addEventListener('click', () => window.print());
+
     datePicker.addEventListener('change', () => {
+      qbDate.value = datePicker.value;
+      closeDateInput.value = datePicker.value;
+      syncClosedBanner(datePicker.value);
+      syncBookingLinks();
       loadData(false);
       startAutoRefresh();
     });
+
+    closeDayBtn.addEventListener('click', () => setDayClosure(true));
+    openDayBtn.addEventListener('click', () => setDayClosure(false));
+    copyCloseMsgBtn.addEventListener('click', async () => {
+      const txt = (closeMsgInput.value || DEFAULT_CLOSE_MSG).trim();
+      try {
+        await navigator.clipboard.writeText(txt);
+        closeDayMsg.className = 'msg-ok';
+        closeDayMsg.textContent = 'تم نسخ رسالة الإغلاق.';
+      } catch (_) {
+        closeDayMsg.className = 'muted';
+        closeDayMsg.textContent = txt;
+      }
+    });
+
+    [qbName, qbCode, qbPhone, qbDate, qbSlot, qbBed].forEach(el => {
+      el.addEventListener('input', syncBookingLinks);
+      el.addEventListener('change', syncBookingLinks);
+    });
+
+    document.getElementById('qbCopyLinkBtn').addEventListener('click', async () => {
+      const fullUrl = new URL(buildBookingLink(), location.href).href;
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        qbMsg.className = 'msg-ok';
+        qbMsg.textContent = 'تم نسخ رابط الحجز المربوط بالبيانات.';
+      } catch (_) {
+        qbMsg.className = 'muted';
+        qbMsg.textContent = fullUrl;
+      }
+    });
+
+    qbForm.addEventListener('submit', submitAdminBooking);
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && !adminApp.classList.contains('hidden') && !showingAllDates) {
