@@ -32,14 +32,15 @@
     }
     .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
     h1 { margin: 0; font-size: 20px; color: var(--primary-dark); }
-    .btn-link {
-      text-decoration: none;
-      background: #e6f4f1;
-      color: var(--primary-dark);
-      padding: 9px 14px;
+    .closed-banner {
+      background: var(--err-bg);
+      border: 1px solid #fecaca;
+      color: var(--err-text);
+      padding: 12px 14px;
       border-radius: 10px;
       font-weight: bold;
-      font-size: 14px;
+      margin-bottom: 14px;
+      line-height: 1.6;
     }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
@@ -63,7 +64,8 @@
       cursor: pointer;
     }
     .btn-primary { background: var(--primary); color: #fff; width: 100%; margin-top: 16px; }
-    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-secondary { background: #e5e7eb; color: #111827; white-space: nowrap; }
     .payment-box {
       margin-top: 4px;
@@ -109,8 +111,9 @@
     <div class="card">
       <div class="header">
         <h1>حجز موعد جديد</h1>
-        <a class="btn-link" href="schedule.html">جدول المواعيد</a>
       </div>
+
+      <div class="closed-banner hidden" id="closedBanner"></div>
 
       <form id="bookingForm">
         <div class="grid">
@@ -210,6 +213,8 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
+    const CLOSED_DAYS_STORAGE_KEY = 'clinic_closed_days_v1';
+    const DEFAULT_CLOSE_MSG = 'نعتذر عن عدم العمل في هذا اليوم لمذيد من التفاصيل تواصل برقم العياده 0100 849 6011';
 
     const PAYMENT_NUMBERS = {
       'فودافون كاش': '01096076997',
@@ -227,9 +232,35 @@
     const paymentNumber = document.getElementById('paymentNumber');
     const copyPaymentBtn = document.getElementById('copyPaymentBtn');
     const codeHint = document.getElementById('patientCodeHint');
+    const closedBanner = document.getElementById('closedBanner');
     const alertBox = document.getElementById('alertBox');
     const submitBtn = document.getElementById('submitBtn');
     const lookupBtn = document.getElementById('lookupBtn');
+
+    let isDayClosed = false;
+
+    function getLocalClosedDay(dateStr) {
+      try {
+        const raw = localStorage.getItem(CLOSED_DAYS_STORAGE_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        const entry = map && map[dateStr];
+        if (entry && entry.closed) return entry.message || DEFAULT_CLOSE_MSG;
+      } catch (_) {}
+      return null;
+    }
+
+    function applyClosedState(closed, message) {
+      isDayClosed = Boolean(closed);
+      if (isDayClosed) {
+        closedBanner.textContent = message || DEFAULT_CLOSE_MSG;
+        closedBanner.classList.remove('hidden');
+        submitBtn.disabled = true;
+      } else {
+        closedBanner.textContent = '';
+        closedBanner.classList.add('hidden');
+        submitBtn.disabled = false;
+      }
+    }
 
     function updatePaymentDisplay() {
       const val = paymentSelect.value;
@@ -272,16 +303,22 @@
     });
 
     function setDefaultDate() {
-      const saved = new URLSearchParams(location.search).get('date');
+      const params = new URLSearchParams(location.search);
+      const saved = params.get('date');
       if (saved) {
         dateInput.value = saved;
-        return;
+      } else {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        dateInput.value = `${yyyy}-${mm}-${dd}`;
       }
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const dd = String(now.getDate()).padStart(2, '0');
-      dateInput.value = `${yyyy}-${mm}-${dd}`;
+      if (params.get('slot')) slotSelect.value = params.get('slot');
+      if (params.get('bed')) bedSelect.value = params.get('bed');
+      if (params.get('sessionType')) document.getElementById('sessionType').value = params.get('sessionType');
+      if (params.get('name')) nameInput.value = params.get('name');
+      if (params.get('phone')) phoneInput.value = params.get('phone');
     }
 
     function normalizeSlotDisplay(val) {
@@ -305,12 +342,26 @@
       const dateVal = dateInput.value;
       const slotVal = slotSelect.value;
       if (!dateVal) return;
+
+      const localClosedMsg = getLocalClosedDay(dateVal);
+      if (localClosedMsg) {
+        applyClosedState(true, localClosedMsg);
+        return;
+      }
+
       try {
         const url = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${Date.now()}`;
         const res = await fetch(url, { cache: 'no-store' });
         const data = await res.json();
-        if (!data.ok || !Array.isArray(data.schedule)) return;
+        if (!data.ok) return;
 
+        if (data.closed) {
+          applyClosedState(true, data.closureMessage || DEFAULT_CLOSE_MSG);
+          return;
+        }
+        applyClosedState(false, '');
+
+        if (!Array.isArray(data.schedule)) return;
         const row = data.schedule.find(item => normalizeSlotDisplay(item.slot || item.time) === slotVal);
         if (!row) return;
 
@@ -364,6 +415,11 @@
 
     document.getElementById('bookingForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (isDayClosed) {
+        showAlert('err', closedBanner.textContent || DEFAULT_CLOSE_MSG);
+        return;
+      }
+
       submitBtn.disabled = true;
       submitBtn.textContent = 'جاري التسجيل...';
 
@@ -393,8 +449,7 @@
           const codeText = data.code ? ` | كود المريض: <strong>${data.code}</strong>` : '';
           showAlert(
             'ok',
-            `${data.message || 'تم تسجيل الحجز بنجاح'} (صف رقم ${data.row})${codeText}<br>` +
-            `<a href="schedule.html?date=${encodeURIComponent(payload.date)}">افتح جدول المواعيد للتأكيد</a>`
+            `${data.message || 'تم تسجيل الحجز بنجاح'} (صف رقم ${data.row})${codeText}`
           );
           codeHint.textContent = `الكود الثابت للمريض: ${data.code || ''}`;
           await refreshFreeBeds();
@@ -402,7 +457,7 @@
       } catch (err) {
         showAlert('err', 'حدث خطأ في الاتصال بالخادم.');
       } finally {
-        submitBtn.disabled = false;
+        if (!isDayClosed) submitBtn.disabled = false;
         submitBtn.textContent = 'تأكيد الحجز';
       }
     });
