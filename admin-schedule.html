@@ -95,7 +95,7 @@
     .muted { font-size: 13px; color: #4b5563; }
     @media print {
       body { background: #fff; padding: 0; }
-      .lock-box, .controls, .danger, .secondary, #quickBookCard, #closeDayCard { display: none !important; }
+      .lock-box, .controls, .danger, .secondary, #quickBookCard, #closeDayCard, #blockBedCard { display: none !important; }
       .card { box-shadow: none; border: 0; }
     }
   </style>
@@ -188,7 +188,7 @@
     <div class="card" id="quickBookCard">
       <h2>إضافة حالة (بدون تعارض ولا كسر قواعد)</h2>
       <div class="muted">
-        مرتبط مباشرة بالمواعيد المحجوزة ومتابعة الأسرّة. يتم اختيار أول سرير متاح فعلياً بدون تعارض، ولو الساعة مكتملة أو السرير مشغول يتم رفض الحجز.
+        مرتبط مباشرة بالمواعيد المحجوزة ومتابعة الأسرّة. يتم اختيار أول سرير متاح فعلياً بدون تعارض، ولو الساعة مكتملة أو السرير مشغول أو مغلق يتم رفض الحجز.
       </div>
 
       <form id="adminBookForm">
@@ -308,6 +308,57 @@
         <div id="closeDayMsg"></div>
       </div>
     </div>
+
+    <div class="card" id="blockBedCard">
+      <h2>إغلاق / فتح سرير أو غرفة في ساعة معينة</h2>
+      <div class="muted">يُغلق السرير المحدد في الساعة المختارة فقط، ويُحدّث متابعة الأسرّة وجدول المواعيد ومنع التعارض ويزامن الشيت.</div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="blkDateInput">التاريخ</label>
+          <input type="date" id="blkDateInput" />
+        </div>
+        <div class="field">
+          <label for="blkSlotInput">الساعة</label>
+          <select id="blkSlotInput">
+            <option value="08:00 ص">08:00 ص</option>
+            <option value="09:00 ص">09:00 ص</option>
+            <option value="10:00 ص">10:00 ص</option>
+            <option value="11:00 ص">11:00 ص</option>
+            <option value="12:00 م">12:00 م</option>
+            <option value="01:00 م">01:00 م</option>
+            <option value="02:00 م">02:00 م</option>
+            <option value="03:00 م">03:00 م</option>
+            <option value="04:00 م">04:00 م</option>
+            <option value="05:00 م">05:00 م</option>
+            <option value="06:00 م">06:00 م</option>
+            <option value="07:00 م">07:00 م</option>
+            <option value="08:00 م">08:00 م</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="blkBedInput">السرير / الغرفة</label>
+          <select id="blkBedInput">
+            <option value="غرفة الكشف">غرفة الكشف</option>
+            <option value="سرير 1">سرير 1</option>
+            <option value="سرير 2">سرير 2</option>
+            <option value="سرير 3">سرير 3</option>
+            <option value="سرير 4">سرير 4</option>
+            <option value="سرير 6">سرير 6</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="blkReasonInput">سبب الإغلاق (اختياري)</label>
+          <input type="text" id="blkReasonInput" placeholder="صيانة / تعقيم / إجازة" />
+        </div>
+      </div>
+      <div class="form-actions">
+        <div class="controls">
+          <button type="button" class="danger" id="blockBedBtn">إغلاق السرير في الساعة</button>
+          <button type="button" class="secondary" id="unblockBedBtn">فتح السرير في الساعة</button>
+        </div>
+        <div id="blockBedMsg"></div>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -317,6 +368,7 @@
     const AUTO_REFRESH_MS = 5000;
     const DEFAULT_CLOSE_MSG = 'نعتذر عن عدم العمل في هذا اليوم لمذيد من التفاصيل تواصل برقم العياده 0100 849 6011';
     const CLOSED_DAYS_STORAGE_KEY = 'clinic_closed_days_v1';
+    const BLOCKED_BEDS_STORAGE_KEY = 'clinic_blocked_beds_v1';
     const UNLIMITED_STORAGE_KEY = 'clinic_admin_unlimited_v1';
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
     const SLOT_ORDER = [
@@ -347,6 +399,14 @@
     const openDayBtn = document.getElementById('openDayBtn');
     const copyCloseMsgBtn = document.getElementById('copyCloseMsgBtn');
     const closeDayMsg = document.getElementById('closeDayMsg');
+
+    const blkDateInput = document.getElementById('blkDateInput');
+    const blkSlotInput = document.getElementById('blkSlotInput');
+    const blkBedInput = document.getElementById('blkBedInput');
+    const blkReasonInput = document.getElementById('blkReasonInput');
+    const blockBedBtn = document.getElementById('blockBedBtn');
+    const unblockBedBtn = document.getElementById('unblockBedBtn');
+    const blockBedMsg = document.getElementById('blockBedMsg');
 
     const qbForm = document.getElementById('adminBookForm');
     const qbName = document.getElementById('qbName');
@@ -385,6 +445,60 @@
       try {
         localStorage.setItem(CLOSED_DAYS_STORAGE_KEY, JSON.stringify(map));
       } catch (_) {}
+    }
+
+    function loadBlockedBedsMap() {
+      try {
+        const raw = localStorage.getItem(BLOCKED_BEDS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveBlockedBedsMap(map) {
+      try {
+        localStorage.setItem(BLOCKED_BEDS_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function slotBedKey(date, slot, bed) {
+      return `${normalizeDateIso(date)}|${normalizeSlotDisplay(slot)}|${normalizeBedName(bed)}`;
+    }
+
+    function isSlotBedBlocked(date, slot, bed) {
+      const map = loadBlockedBedsMap();
+      const entry = map[slotBedKey(date, slot, bed)];
+      return Boolean(entry && entry.blocked);
+    }
+
+    function getBlockedBookingsForView(targetDate, allDates) {
+      const targetIso = normalizeDateIso(targetDate);
+      const map = loadBlockedBedsMap();
+      const rows = [];
+      Object.keys(map).forEach(key => {
+        const entry = map[key];
+        if (!entry || !entry.blocked) return;
+        const [d, s, b] = key.split('|');
+        if (!allDates && targetIso && d !== targetIso) return;
+        rows.push({
+          clientId: `blk_${key}`,
+          date: d,
+          slot: s,
+          bed: b,
+          name: entry.reason ? `مغلق (${entry.reason})` : 'مغلق بواسطة الإدارة',
+          code: 'LOCK',
+          phone: '',
+          sessionType: 'إغلاق سرير',
+          sessionNo: '',
+          paymentMethod: '-',
+          paymentStatus: '-',
+          paidAmount: 0,
+          status: 'مغلق'
+        });
+      });
+      return rows;
     }
 
     function loadUnlimitedBookings() {
@@ -497,7 +611,8 @@
     function getEffectiveBookings(targetDate, allDates) {
       const targetIso = normalizeDateIso(targetDate);
       const localUnlimited = loadUnlimitedBookings().map(normalizeBookingRow);
-      const combined = [...remoteBookingsCache.map(normalizeBookingRow), ...localUnlimited];
+      const localBlocked = getBlockedBookingsForView(targetIso, allDates).map(normalizeBookingRow);
+      const combined = [...remoteBookingsCache.map(normalizeBookingRow), ...localUnlimited, ...localBlocked];
       const seen = new Set();
       const unique = [];
 
@@ -517,6 +632,7 @@
       datePicker.value = today;
       if (!qbDate.value) qbDate.value = today;
       if (!closeDateInput.value) closeDateInput.value = today;
+      if (!blkDateInput.value) blkDateInput.value = today;
       if (!closeMsgInput.value) closeMsgInput.value = DEFAULT_CLOSE_MSG;
       syncClosedBanner(today);
       syncBookingLinks();
@@ -602,7 +718,8 @@
           }
 
           activeSlots.add(groupKey);
-          const paid = Number(b.paidAmount || 0);
+          const isClosedRow = String(b.status || '').trim() === 'مغلق';
+          const paid = isClosedRow ? 0 : Number(b.paidAmount || 0);
           totalPaid += paid;
           const paymentLabel = b.paymentMethod || b.paymentStatus || '';
 
@@ -642,7 +759,7 @@
         const b = normalizeBookingRow(raw);
         if (targetIso && b.date !== targetIso) return;
         const status = String(b.status || '').trim();
-        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1 || status === 'مغلق') return;
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!map.has(slot)) {
@@ -685,7 +802,7 @@
         const b = normalizeBookingRow(raw);
         if (targetIso && b.date !== targetIso) return;
         const status = String(b.status || '').trim();
-        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1 || status === 'مغلق') return;
 
         const slot = normalizeSlotDisplay(b.slot);
         if (!bySlot.has(slot)) {
@@ -703,16 +820,19 @@
         const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
         const totalForSlot = slotTotals.get(entry.slot) || 0;
         const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length, totalForSlot);
+        const blockedInSlot = BEDS.filter(bed => isSlotBedBlocked(targetIso, entry.slot, bed)).length;
         return {
           ...entry,
           bookedCount,
-          availableCount: Math.max(0, maxAllowed - entry.usedBeds.length)
+          availableCount: Math.max(0, maxAllowed - entry.usedBeds.length - blockedInSlot)
         };
       });
     }
 
     function resolveBedState(item, bed, isDayClosed = false) {
       if (isDayClosed) return { cls: 'blocked', label: 'مغلق' };
+      const slotLabel = normalizeSlotDisplay(item.slot || item.time);
+      if (isSlotBedBlocked(datePicker.value, slotLabel, bed)) return { cls: 'blocked', label: 'مغلق' };
 
       const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName) : [];
       const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds.map(normalizeBedName) : [];
@@ -758,7 +878,7 @@
 
       if (requestedBed === 'AUTO') {
         for (const candidate of BEDS) {
-          if (isBedAvailableInSlot(slotItem, candidate, false)) {
+          if (!isSlotBedBlocked(targetIso, slotLabel, candidate) && isBedAvailableInSlot(slotItem, candidate, false)) {
             return { ok: true, bed: candidate, status: qbStatus.value || 'مؤكد' };
           }
         }
@@ -766,11 +886,53 @@
       }
 
       const bed = normalizeBedName(requestedBed);
+      if (isSlotBedBlocked(targetIso, slotLabel, bed)) {
+        return { ok: false, error: `(${bed}) مغلق إدارياً في الساعة ${slotLabel}.` };
+      }
       if (isBedAvailableInSlot(slotItem, bed, false)) {
         return { ok: true, bed, status: qbStatus.value || 'مؤكد' };
       }
 
       return { ok: false, error: `(${bed}) غير متاح في هذه الساعة.` };
+    }
+
+    function hasBedConflict(date, slot, bed, code = '', phone = '') {
+      const targetIso = normalizeDateIso(date);
+      const slotLabel = normalizeSlotDisplay(slot);
+      const bedName = normalizeBedName(bed);
+      const cleanCode = String(code || '').trim().toLowerCase();
+      const cleanPhone = String(phone || '').replace(/\D+/g, '');
+
+      if (isSlotBedBlocked(targetIso, slotLabel, bedName)) {
+        return `(${bedName}) مغلق إدارياً في الساعة ${slotLabel}.`;
+      }
+
+      const dayBookings = getEffectiveBookings(targetIso, false);
+      for (const raw of dayBookings) {
+        const b = normalizeBookingRow(raw);
+        if (b.date !== targetIso || b.slot !== slotLabel) continue;
+
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1 || status === 'مغلق') continue;
+
+        const existingBed = normalizeBedName(b.bed);
+        if (existingBed === bedName) {
+          return `(${bedName}) محجوز بالفعل في الساعة ${slotLabel}.`;
+        }
+        if (
+          (bedName === 'غرفة الكشف' && existingBed === 'سرير 1') ||
+          (bedName === 'سرير 1' && existingBed === 'غرفة الكشف')
+        ) {
+          return `تعارض بين (غرفة الكشف) و(سرير 1) في الساعة ${slotLabel}.`;
+        }
+
+        const existingCode = String(b.code || '').trim().toLowerCase();
+        const existingPhone = String(b.phone || '').replace(/\D+/g, '');
+        if ((cleanCode && existingCode === cleanCode) || (cleanPhone && existingPhone === cleanPhone)) {
+          return `الحالة مسجلة بالفعل في الساعة ${slotLabel}.`;
+        }
+      }
+      return '';
     }
 
     function renderSchedule(schedule) {
@@ -878,6 +1040,49 @@
       }
     }
 
+    async function setSlotBedClosure(blocked) {
+      const date = normalizeDateIso(blkDateInput.value || datePicker.value || getTodayIso());
+      const slot = normalizeSlotDisplay(blkSlotInput.value);
+      const bed = normalizeBedName(blkBedInput.value);
+      const reason = (blkReasonInput.value || '').trim();
+      const key = slotBedKey(date, slot, bed);
+
+      const map = loadBlockedBedsMap();
+      if (blocked) {
+        map[key] = { blocked: true, reason, updatedAt: Date.now() };
+      } else {
+        delete map[key];
+      }
+      saveBlockedBedsMap(map);
+
+      datePicker.value = date;
+      syncClosedBanner(date);
+      syncViewsForCurrentDate();
+
+      blockBedMsg.className = 'muted';
+      blockBedMsg.textContent = blocked ? 'جاري إغلاق السرير ومزامنة الشيت...' : 'جاري فتح السرير ومزامنة الشيت...';
+
+      try {
+        await sendToApi({
+          action: blocked ? 'block_slot_bed' : 'unblock_slot_bed',
+          source: 'admin-schedule',
+          adminPin: ADMIN_PIN,
+          date,
+          slot,
+          bed,
+          blocked,
+          reason
+        });
+        blockBedMsg.className = blocked ? 'msg-warn' : 'msg-ok';
+        blockBedMsg.textContent = blocked
+          ? `تم إغلاق (${bed}) في الساعة ${slot} ليوم ${date}.`
+          : `تم فتح (${bed}) في الساعة ${slot} ليوم ${date}.`;
+      } catch (err) {
+        blockBedMsg.className = 'msg-err';
+        blockBedMsg.textContent = `تم الحفظ محلياً وتعذرت مزامنة الشيت: ${err && err.message ? err.message : ''}`;
+      }
+    }
+
     async function loadData(allDates = false, silent = false) {
       if (isFetching) return;
       isFetching = true;
@@ -912,6 +1117,19 @@
               map[dateVal] = { closed: true, message: availData.closureMessage || DEFAULT_CLOSE_MSG };
               saveClosedDaysMap(map);
               syncClosedBanner(dateVal);
+            }
+            if (Array.isArray(availData.blockedBeds)) {
+              const blkMap = loadBlockedBedsMap();
+              availData.blockedBeds.forEach(item => {
+                if (!item) return;
+                const d = normalizeDateIso(item.date || dateVal);
+                const s = normalizeSlotDisplay(item.slot);
+                const b = normalizeBedName(item.bed);
+                if (d && s && b) {
+                  blkMap[slotBedKey(d, s, b)] = { blocked: true, reason: item.reason || '', updatedAt: Date.now() };
+                }
+              });
+              saveBlockedBedsMap(blkMap);
             }
             if (Array.isArray(availData.schedule)) {
               baseSchedule = availData.schedule;
@@ -960,6 +1178,13 @@
       if (!assignment.ok) {
         qbMsg.className = 'msg-err';
         qbMsg.textContent = assignment.error;
+        return;
+      }
+
+      const conflictMsg = hasBedConflict(date, slot, assignment.bed, code, phone);
+      if (conflictMsg) {
+        qbMsg.className = 'msg-err';
+        qbMsg.textContent = conflictMsg;
         return;
       }
 
@@ -1045,7 +1270,7 @@
         b.sessionType || '',
         b.sessionNo || '',
         b.paymentMethod || b.paymentStatus || '',
-        Number(b.paidAmount || 0),
+        String(b.status || '').trim() === 'مغلق' ? 0 : Number(b.paidAmount || 0),
         b.status || ''
       ]);
       const csv = '\uFEFF' + [headers, ...rows]
@@ -1107,6 +1332,7 @@
     datePicker.addEventListener('change', () => {
       qbDate.value = datePicker.value;
       closeDateInput.value = datePicker.value;
+      blkDateInput.value = datePicker.value;
       syncClosedBanner(datePicker.value);
       syncBookingLinks();
       loadData(false);
@@ -1115,6 +1341,9 @@
 
     closeDayBtn.addEventListener('click', () => setDayClosure(true));
     openDayBtn.addEventListener('click', () => setDayClosure(false));
+    blockBedBtn.addEventListener('click', () => setSlotBedClosure(true));
+    unblockBedBtn.addEventListener('click', () => setSlotBedClosure(false));
+
     copyCloseMsgBtn.addEventListener('click', async () => {
       const txt = (closeMsgInput.value || DEFAULT_CLOSE_MSG).trim();
       try {
