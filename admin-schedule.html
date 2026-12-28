@@ -361,4 +361,34 @@
       if (pinInput.value.trim() === ADMIN_PIN) {
         sessionStorage.setItem('clinic_admin_ok', '1');
         lockCard.classList.add('hidden');
-        
+        adminApp.classList.remove('hidden');
+        pinErr.textContent = '';
+        setToday();
+        loadData(false);
+      } else {
+        pinErr.textContent = 'رمز الدخول غير صحيح.';
+      }
+    });
+
+    document.getElementById('lockBtn').addEventListener('click', () => {
+      sessionStorage.removeItem('clinic_admin_ok');
+      pinInput.value = '';
+      adminApp.classList.add('hidden');
+      lockCard.classList.remove('hidden');
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => loadData(false));
+    document.getElementById('allDatesBtn').addEventListener('click', () => loadData(true));
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    datePicker.addEventListener('change', () => loadData(false));
+
+    if (sessionStorage.getItem('clinic_admin_ok') === '1') {
+      lockCard.classList.add('hidden');
+      adminApp.classList.remove('hidden');
+      setToday();
+      loadData(false);
+    }
+  </script>
+</body>
+</html>
