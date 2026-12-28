@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جدول المواعيد المرتب (للإدارة فقط) - المركز المصري للعلاج الطبيعي والتأهيل</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #111827; padding: 18px; }
+    .container { max-width: 1240px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .lock-box { max-width: 400px; margin: 70px auto; text-align: center; }
+    h1, h2 { margin: 0 0 10px; color: var(--primary-dark); }
+    h1 { font-size: 20px; }
+    h2 { font-size: 17px; }
+    input, button, a.btn {
+      padding: 9px 13px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
+    button.primary:hover { background: var(--primary-dark); }
+    button.secondary, a.secondary { background: #e6f4f1; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
+    button.danger { background: #fef2f2; color: #991b1b; border-color: #fecaca; font-weight: bold; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .stats { display: flex; flex-wrap: wrap; gap: 10px; }
+    .pill { background: #f0fdfa; border: 1px solid #99f6e4; color: var(--primary-dark); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: center; }
+    thead th { background: var(--primary); color: #fff; }
+    .slot-group td { background: #f8fafc; font-weight: bold; color: var(--primary-dark); text-align: right; }
+    .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
+    .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
+    .blocked { background: #f3f4f6; color: #6b7280; }
+    .hidden { display: none; }
+    .muted { font-size: 13px; color: #4b5563; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .lock-box, .controls, .danger, .secondary { display: none !important; }
+      .card { box-shadow: none; border: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card lock-box" id="lockCard">
+    <h2>دخول الإدارة فقط</h2>
+    <p class="muted">هذه الصفحة خاصة بك لعرض المواعيد مرتبة حسب الساعات، وليست متاحة للمريض.</p>
+    <input type="password" id="pinInput" placeholder="أدخل رمز الدخول" style="width:100%;margin-bottom:10px;" />
+    <button type="button" class="primary" id="unlockBtn" style="width:100%;">دخول</button>
+    <div id="pinErr" style="color:#b91c1c;font-size:13px;margin-top:8px;"></div>
+  </div>
+
+  <div class="container hidden" id="adminApp">
+    <div class="card">
+      <div class="toolbar">
+        <div>
+          <h1>جدول المواعيد المرتب حسب الساعات (إدارة)</h1>
+          <div class="muted" id="statusText">جاهز</div>
+        </div>
+        <div class="controls">
+          <input type="date" id="datePicker" />
+          <button type="button" class="primary" id="refreshBtn">تحديث اليوم</button>
+          <button type="button" class="secondary" id="allDatesBtn">كل الأيام</button>
+          <button type="button" id="exportCsvBtn">تصدير CSV</button>
+          <button type="button" id="printBtn">طباعة</button>
+          <button type="button" class="danger" id="lockBtn">قفل</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="pill" id="countPill">إجمالي الحجوزات: 0</div>
+        <div class="pill" id="paidPill">إجمالي المدفوع: 0 جنيه</div>
+        <div class="pill" id="slotsCountPill">ساعات مشغولة: 0</div>
+        <div class="pill" id="modePill">الوضع: يوم محدد</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>المواعيد مرتبة تلقائياً حسب الساعة</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>التاريخ</th>
+              <th>الساعة</th>
+              <th>اسم المريض</th>
+              <th>كود المريض</th>
+              <th>رقم الهاتف</th>
+              <th>السرير</th>
+              <th>نوع الجلسة</th>
+              <th>رقم الجلسة</th>
+              <th>الدفع</th>
+              <th>المدفوع</th>
+              <th>الحالة</th>
+            </tr>
+          </thead>
+          <tbody id="sortedBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>متابعة الأسرّة لليوم المحدد</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الساعة</th>
+              <th>غرفة الكشف</th>
+              <th>سرير 1</th>
+              <th>سرير 2</th>
+              <th>سرير 3</th>
+              <th>سرير 4</th>
+              <th>سرير 6</th>
+              <th>المحجوز</th>
+              <th>المتاح</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
+    const ADMIN_PIN = '3112';
+    const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+    const SLOT_ORDER = [
+      '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
+      '01:00 م', '02:00 م', '03:00 م', '04:00 م', '05:00 م',
+      '06:00 م', '07:00 م', '08:00 م'
+    ];
+
+    const lockCard = document.getElementById('lockCard');
+    const adminApp = document.getElementById('adminApp');
+    const pinInput = document.getElementById('pinInput');
+    const pinErr = document.getElementById('pinErr');
+    const datePicker = document.getElementById('datePicker');
+    const statusText = document.getElementById('statusText');
+    const sortedBody = document.getElementById('sortedBody');
+    const scheduleBody = document.getElementById('scheduleBody');
+    const countPill = document.getElementById('countPill');
+    const paidPill = document.getElementById('paidPill');
+    const slotsCountPill = document.getElementById('slotsCountPill');
+    const modePill = document.getElementById('modePill');
+
+    let currentBookings = [];
+    let showingAllDates = false;
+
+    function setToday() {
+      const now = new Date();
+      datePicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function normalizeSlotDisplay(val) {
+      if (!val) return '--';
+      const raw = String(val).replace(/[\u200e\u200f]/g, '').trim();
+      const gmtMatch = raw.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+      if (gmtMatch && (raw.indexOf('1899') !== -1 || raw.indexOf('GMT') !== -1)) {
+        let h = parseInt(gmtMatch[1], 10);
+        const min = gmtMatch[2];
+        const period = h >= 12 ? 'م' : 'ص';
+        if (h === 0) h = 12;
+        else if (h > 12) h -= 12;
+        return `${String(h).padStart(2, '0')}:${min} ${period}`;
+      }
+      const arMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(ص|م)$/);
+      if (arMatch) return `${String(parseInt(arMatch[1], 10)).padStart(2, '0')}:${arMatch[2]} ${arMatch[3]}`;
+      return raw;
+    }
+
+    function slotRank(slot) {
+      const idx = SLOT_ORDER.indexOf(normalizeSlotDisplay(slot));
+      return idx === -1 ? 999 : idx;
+    }
+
+    function sortByTime(bookings) {
+      return [...bookings].sort((a, b) => {
+        const da = String(a.date || '');
+        const db = String(b.date || '');
+        if (da !== db) return da < db ? -1 : 1;
+        const ra = slotRank(a.slot);
+        const rb = slotRank(b.slot);
+        if (ra !== rb) return ra - rb;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+      });
+    }
+
+    function renderSorted(bookings) {
+      currentBookings = sortByTime(Array.isArray(bookings) ? bookings : []);
+      sortedBody.innerHTML = '';
+
+      let totalPaid = 0;
+      const activeSlots = new Set();
+
+      if (currentBookings.length === 0) {
+        sortedBody.innerHTML = '<tr><td colspan="12">لا توجد حجوزات مطابقة</td></tr>';
+      } else {
+        let lastSlotKey = '';
+        currentBookings.forEach((b, i) => {
+          const slotLabel = normalizeSlotDisplay(b.slot);
+          const groupKey = `${b.date || ''}|${slotLabel}`;
+          if (groupKey !== lastSlotKey) {
+            lastSlotKey = groupKey;
+            const grp = document.createElement('tr');
+            grp.className = 'slot-group';
+            grp.innerHTML = `<td colspan="12">الساعة: ${slotLabel}${showingAllDates ? ` — التاريخ: ${b.date || ''}` : ''}</td>`;
+            sortedBody.appendChild(grp);
+          }
+
+          activeSlots.add(groupKey);
+          const paid = Number(b.paidAmount || 0);
+          totalPaid += paid;
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${i + 1}</td>
+            <td>${b.date || ''}</td>
+            <td><strong>${slotLabel}</strong></td>
+            <td>${b.name || ''}</td>
+            <td>${b.code || ''}</td>
+            <td dir="ltr">${b.phone || ''}</td>
+            <td>${b.bed || ''}</td>
+            <td>${b.sessionType || ''}</td>
+            <td>${b.sessionNo || ''}</td>
+            <td>${b.paymentStatus || ''}</td>
+            <td>${paid}</td>
+            <td>${b.status || ''}</td>
+          `;
+          sortedBody.appendChild(tr);
+        });
+      }
+
+      countPill.textContent = `إجمالي الحجوزات: ${currentBookings.length}`;
+      paidPill.textContent = `إجمالي المدفوع: ${totalPaid} جنيه`;
+      slotsCountPill.textContent = `ساعات مشغولة: ${activeSlots.size}`;
+      modePill.textContent = showingAllDates ? 'الوضع: كل الأيام' : `الوضع: ${datePicker.value}`;
+    }
+
+    function resolveBedState(item, bed) {
+      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
+      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
+      const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
+
+      if (usedBeds.indexOf(bed) !== -1) return { cls: 'busy', label: 'محجوز' };
+      if (slotsObj && slotsObj[bed]) {
+        const s = String(slotsObj[bed]).trim();
+        if (s.indexOf('محجوز') !== -1) return { cls: 'busy', label: s };
+        if (s.indexOf('مغلق') !== -1) return { cls: 'blocked', label: s };
+        return { cls: 'free', label: s };
+      }
+      if (freeBeds.length > 0 && freeBeds.indexOf(bed) === -1) return { cls: 'blocked', label: 'مغلق' };
+      return { cls: 'free', label: 'متاح' };
+    }
+
+    function renderSchedule(schedule) {
+      scheduleBody.innerHTML = '';
+      if (!Array.isArray(schedule) || schedule.length === 0) {
+        scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
+        return;
+      }
+      const ordered = [...schedule].sort((a, b) => slotRank(a.slot || a.time) - slotRank(b.slot || b.time));
+      ordered.forEach(item => {
+        const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+        const cells = BEDS.map(bed => {
+          const st = resolveBedState(item, bed);
+          return `<td class="${st.cls}">${st.label}</td>`;
+        }).join('');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${normalizeSlotDisplay(item.slot || item.time)}</strong></td>
+          ${cells}
+          <td dir="ltr">${bookedCount} / ${maxAllowed}</td>
+          <td>${availableCount}</td>
+        `;
+        scheduleBody.appendChild(tr);
+      });
+    }
+
+    async function loadData(allDates = false) {
+      showingAllDates = allDates;
+      const dateVal = datePicker.value;
+      statusText.textContent = 'جاري التحديث...';
+      try {
+        const ts = Date.now();
+        const sortedUrl = allDates
+          ? `${API_URL}?action=sorted&t=${ts}`
+          : `${API_URL}?action=sorted&date=${encodeURIComponent(dateVal)}&t=${ts}`;
+
+        const requests = [fetch(sortedUrl, { cache: 'no-store' })];
+        if (dateVal) {
+          requests.push(fetch(`${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' }));
+        }
+
+        const responses = await Promise.all(requests);
+        const sortedData = await responses[0].json();
+        renderSorted(sortedData.ok ? sortedData.bookings : []);
+
+        if (responses[1]) {
+          const availData = await responses[1].json();
+          renderSchedule(availData.ok ? availData.schedule : []);
+        }
+
+        statusText.textContent = allDates
+          ? `تم عرض جميع الأيام مرتبة حسب الساعة (${currentBookings.length} حجز)`
+          : `تم التحديث لتاريخ ${dateVal}`;
+      } catch (_) {
+        statusText.textContent = 'تعذر التحميل — راجع نشر الإصدار 7.';
+      }
+    }
+
+    function exportCsv() {
+      const headers = ['التاريخ', 'الساعة', 'اسم المريض', 'كود المريض', 'رقم الهاتف', 'السرير', 'نوع الجلسة', 'رقم الجلسة', 'الدفع', 'المدفوع', 'الحالة'];
+      const rows = currentBookings.map(b => [
+        b.date || '',
+        normalizeSlotDisplay(b.slot),
+        b.name || '',
+        b.code || '',
+        b.phone || '',
+        b.bed || '',
+        b.sessionType || '',
+        b.sessionNo || '',
+        b.paymentStatus || '',
+        Number(b.paidAmount || 0),
+        b.status || ''
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows]
+        .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = showingAllDates ? 'bookings-sorted-all.csv' : `bookings-sorted-${datePicker.value}.csv`;
+      a.click();
+    }
+
+    document.getElementById('unlockBtn').addEventListener('click', () => {
+      if (pinInput.value.trim() === ADMIN_PIN) {
+        sessionStorage.setItem('clinic_admin_ok', '1');
+        lockCard.classList.add('hidden');
+        
