@@ -364,6 +364,7 @@
     const qbSubmitBtn = document.getElementById('qbSubmitBtn');
     const qbMsg = document.getElementById('qbMsg');
 
+    let remoteBookingsCache = [];
     let currentBookings = [];
     let currentSchedule = [];
     let showingAllDates = false;
@@ -465,6 +466,7 @@
       const paymentLabel = row.paymentMethod || row.paymentStatus || row['طريقة الدفع'] || row['الدفع'] || '';
       return {
         ...row,
+        clientId: row.clientId || '',
         date: dateIso,
         slot: slotNorm,
         bed: bedNorm,
@@ -482,6 +484,7 @@
 
     function bookingSignature(b) {
       const row = normalizeBookingRow(b);
+      if (row.clientId) return `cid:${row.clientId}`;
       return [
         row.date,
         row.slot,
@@ -492,10 +495,10 @@
       ].join('|');
     }
 
-    function mergeBookingSources(remoteBookings, targetDate, allDates) {
+    function getEffectiveBookings(targetDate, allDates) {
       const targetIso = normalizeDateIso(targetDate);
       const localUnlimited = loadUnlimitedBookings().map(normalizeBookingRow);
-      const combined = [...(remoteBookings || []).map(normalizeBookingRow), ...localUnlimited];
+      const combined = [...remoteBookingsCache.map(normalizeBookingRow), ...localUnlimited];
       const seen = new Set();
       const unique = [];
 
@@ -507,7 +510,7 @@
         unique.push(b);
       });
 
-      return unique;
+      return sortByTime(unique);
     }
 
     function setToday() {
@@ -653,12 +656,13 @@
           entry.bookedCount += 1;
         } else {
           entry.waitlistCount += 1;
+          entry.bookedCount += 1;
         }
       });
 
       return Array.from(map.values()).map(entry => ({
         ...entry,
-        availableCount: Math.max(0, entry.maxAllowed - entry.bookedCount)
+        availableCount: Math.max(0, entry.maxAllowed - entry.usedBeds.length)
       }));
     }
 
@@ -755,24 +759,9 @@
       const targetIso = normalizeDateIso(date);
       const slotLabel = normalizeSlotDisplay(slot);
       const isDayClosed = Boolean(getClosedDayInfo(targetIso));
-
-      const slotBookings = currentBookings.filter(b => {
-        const row = normalizeBookingRow(b);
-        const st = String(row.status || '').trim();
-        return row.date === targetIso && row.slot === slotLabel && st.indexOf('ملغي') === -1 && st.indexOf('مرفوض') === -1;
-      });
-      const usedFromBookings = slotBookings.map(b => normalizeBedName(b.bed)).filter(bed => BEDS.indexOf(bed) !== -1);
-
-      const baseSlotItem = currentSchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel) || {
-        slot: slotLabel,
-        usedBeds: [],
-        bookedCount: 0,
-        maxAllowed: 5
-      };
-      const slotItem = {
-        ...baseSlotItem,
-        usedBeds: Array.from(new Set([...(baseSlotItem.usedBeds || []).map(normalizeBedName), ...usedFromBookings]))
-      };
+      const dayBookings = getEffectiveBookings(targetIso, false);
+      const daySchedule = mergeBookingsIntoSchedule(currentSchedule, dayBookings, targetIso);
+      const slotItem = daySchedule.find(s => normalizeSlotDisplay(s.slot || s.time) === slotLabel);
 
       if (requestedBed === 'WAITLIST' || isDayClosed) {
         return { bed: 'قائمة انتظار', status: 'قائمة انتظار', compliantWaitlist: true };
@@ -825,6 +814,16 @@
         `;
         scheduleBody.appendChild(tr);
       });
+    }
+
+    function syncViewsForCurrentDate() {
+      const dateVal = normalizeDateIso(datePicker.value);
+      const effectiveBookings = getEffectiveBookings(dateVal, showingAllDates);
+      renderSorted(effectiveBookings);
+      if (dateVal) {
+        const dayBookings = getEffectiveBookings(dateVal, false);
+        renderSchedule(mergeBookingsIntoSchedule([], dayBookings, dateVal));
+      }
     }
 
     function formatClockNow() {
@@ -913,8 +912,8 @@
 
         const responses = await Promise.all(requests);
         const sortedData = await responses[0].json();
-        const rawBookings = extractBookingsArray(sortedData).map(normalizeBookingRow);
-        const bookings = mergeBookingSources(rawBookings, dateVal, allDates);
+        remoteBookingsCache = extractBookingsArray(sortedData).map(normalizeBookingRow);
+        const bookings = getEffectiveBookings(dateVal, allDates);
         renderSorted(bookings);
 
         let baseSchedule = [];
@@ -934,7 +933,8 @@
         }
 
         if (dateVal) {
-          const mergedSchedule = mergeBookingsIntoSchedule(baseSchedule, bookings, dateVal);
+          const dayBookings = getEffectiveBookings(dateVal, false);
+          const mergedSchedule = mergeBookingsIntoSchedule(baseSchedule, dayBookings, dateVal);
           renderSchedule(mergedSchedule);
         }
 
@@ -943,11 +943,7 @@
           ? `تم عرض جميع الأيام (${currentBookings.length} حجز) — آخر تحديث ${timeNow}`
           : `تم التحديث لتاريخ ${dateVal} — آخر تحديث ${timeNow}`;
       } catch (_) {
-        const fallbackBookings = mergeBookingSources(currentBookings, dateVal, allDates);
-        renderSorted(fallbackBookings);
-        if (dateVal) {
-          renderSchedule(buildFallbackSchedule(fallbackBookings, dateVal));
-        }
+        syncViewsForCurrentDate();
         statusText.textContent = 'تعذر التحميل من الشيت — عرض البيانات المدمجة محلياً.';
       } finally {
         isFetching = false;
@@ -970,12 +966,13 @@
 
       if (normalizeDateIso(datePicker.value) !== date) {
         datePicker.value = date;
-        await loadData(false, true);
+        syncClosedBanner(date);
       }
 
       const assignment = pickCompliantAssignment(date, slot, qbBed.value);
 
       const payload = {
+        clientId: `adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         action: 'admin_book',
         source: 'admin-schedule',
         adminPin: ADMIN_PIN,
@@ -1001,13 +998,11 @@
       qbMsg.textContent = 'جاري حفظ الحالة وربطها بالشيت الرئيسي...';
 
       try {
-        await sendToApi(payload);
         saveUnlimitedBooking(payload);
         syncBookingLinks();
+        syncViewsForCurrentDate();
 
-        const mergedList = mergeBookingSources([...currentBookings, payload], date, showingAllDates);
-        renderSorted(mergedList);
-        renderSchedule(mergeBookingsIntoSchedule(currentSchedule, mergedList, date));
+        await sendToApi(payload);
 
         if (assignment.compliantWaitlist) {
           qbMsg.className = 'msg-warn';
