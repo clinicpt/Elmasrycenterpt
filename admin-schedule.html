@@ -50,7 +50,7 @@
     .slot-group td { background: #f8fafc; font-weight: bold; color: var(--primary-dark); text-align: right; }
     .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
     .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
-    .blocked { background: #f3f4f6; color: #6b7280; }
+    .blocked { background: #f3f4f6; color: #6b7280; font-weight: bold; }
     .hidden { display: none; }
     .muted { font-size: 13px; color: #4b5563; }
     @media print {
@@ -79,6 +79,7 @@
         <div class="controls">
           <input type="date" id="datePicker" />
           <button type="button" class="primary" id="refreshBtn">تحديث اليوم</button>
+          <button type="button" class="secondary" id="autoToggleBtn">تلقائي: يعمل (5ث)</button>
           <button type="button" class="secondary" id="allDatesBtn">كل الأيام</button>
           <button type="button" id="exportCsvBtn">تصدير CSV</button>
           <button type="button" id="printBtn">طباعة</button>
@@ -145,6 +146,7 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxW-LcjEAWfZI1mzts09gERKrSudaCXwVKD4cPti2f0OGZ4WsKmFx29i3A5cfw_JuGo/exec';
     const ADMIN_PIN = '3112';
+    const AUTO_REFRESH_MS = 5000;
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
     const SLOT_ORDER = [
       '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
@@ -164,9 +166,13 @@
     const paidPill = document.getElementById('paidPill');
     const slotsCountPill = document.getElementById('slotsCountPill');
     const modePill = document.getElementById('modePill');
+    const autoToggleBtn = document.getElementById('autoToggleBtn');
 
     let currentBookings = [];
     let showingAllDates = false;
+    let autoRefreshEnabled = true;
+    let refreshTimer = null;
+    let isFetching = false;
 
     function setToday() {
       const now = new Date();
@@ -258,18 +264,51 @@
       modePill.textContent = showingAllDates ? 'الوضع: كل الأيام' : `الوضع: ${datePicker.value}`;
     }
 
+    function buildFallbackSchedule(bookings, targetDate) {
+      const map = new Map();
+      SLOT_ORDER.forEach(slot => {
+        map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '') !== targetDate) return;
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!map.has(slot)) {
+          map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = map.get(slot);
+        const bed = String(b.bed || '').trim();
+        if (bed && entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
+        entry.bookedCount += 1;
+      });
+
+      return Array.from(map.values()).map(entry => ({
+        ...entry,
+        availableCount: Math.max(0, entry.maxAllowed - entry.bookedCount)
+      }));
+    }
+
     function resolveBedState(item, bed) {
       const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
       const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
       const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
+      const bookedCount = Number(item.bookedCount ?? item.booked ?? usedBeds.length ?? 0);
+      const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
 
       if (usedBeds.indexOf(bed) !== -1) return { cls: 'busy', label: 'محجوز' };
+
       if (slotsObj && slotsObj[bed]) {
         const s = String(slotsObj[bed]).trim();
-        if (s.indexOf('محجوز') !== -1) return { cls: 'busy', label: s };
-        if (s.indexOf('مغلق') !== -1) return { cls: 'blocked', label: s };
+        if (s.indexOf('محجوز') !== -1 || s.indexOf('busy') !== -1) return { cls: 'busy', label: 'محجوز' };
+        if (s.indexOf('مغلق') !== -1 || s.indexOf('blocked') !== -1) return { cls: 'blocked', label: 'مغلق' };
+        if (bookedCount >= maxAllowed) return { cls: 'blocked', label: 'مغلق' };
         return { cls: 'free', label: s };
       }
+
+      if (bookedCount >= maxAllowed) return { cls: 'blocked', label: 'مغلق' };
+      if (usedBeds.indexOf('غرفة الكشف') !== -1 && bed === 'سرير 1') return { cls: 'blocked', label: 'مغلق' };
+      if (usedBeds.indexOf('سرير 1') !== -1 && bed === 'غرفة الكشف') return { cls: 'blocked', label: 'مغلق' };
+
       if (freeBeds.length > 0 && freeBeds.indexOf(bed) === -1) return { cls: 'blocked', label: 'مغلق' };
       return { cls: 'free', label: 'متاح' };
     }
@@ -300,10 +339,18 @@
       });
     }
 
-    async function loadData(allDates = false) {
+    function formatClockNow() {
+      const d = new Date();
+      return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    async function loadData(allDates = false, silent = false) {
+      if (isFetching) return;
+      isFetching = true;
       showingAllDates = allDates;
       const dateVal = datePicker.value;
-      statusText.textContent = 'جاري التحديث...';
+      if (!silent) statusText.textContent = 'جاري التحديث...';
+
       try {
         const ts = Date.now();
         const sortedUrl = allDates
@@ -317,19 +364,54 @@
 
         const responses = await Promise.all(requests);
         const sortedData = await responses[0].json();
-        renderSorted(sortedData.ok ? sortedData.bookings : []);
+        const bookings = sortedData.ok ? sortedData.bookings : [];
+        renderSorted(bookings);
 
+        let schedule = [];
         if (responses[1]) {
           const availData = await responses[1].json();
-          renderSchedule(availData.ok ? availData.schedule : []);
+          if (availData.ok && Array.isArray(availData.schedule) && availData.schedule.length > 0) {
+            schedule = availData.schedule;
+          }
         }
+        if (schedule.length === 0 && dateVal) {
+          schedule = buildFallbackSchedule(bookings, dateVal);
+        }
+        renderSchedule(schedule);
 
+        const timeNow = formatClockNow();
         statusText.textContent = allDates
-          ? `تم عرض جميع الأيام مرتبة حسب الساعة (${currentBookings.length} حجز)`
-          : `تم التحديث لتاريخ ${dateVal}`;
+          ? `تم عرض جميع الأيام (${currentBookings.length} حجز) — آخر تحديث ${timeNow}`
+          : `تم التحديث لتاريخ ${dateVal} — آخر تحديث ${timeNow}`;
       } catch (_) {
+        if (dateVal) {
+          renderSchedule(buildFallbackSchedule(currentBookings, dateVal));
+        }
         statusText.textContent = 'تعذر التحميل — راجع نشر الإصدار 7.';
+      } finally {
+        isFetching = false;
       }
+    }
+
+    function stopAutoRefresh() {
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+    }
+
+    function startAutoRefresh() {
+      stopAutoRefresh();
+      if (!autoRefreshEnabled || adminApp.classList.contains('hidden')) return;
+      refreshTimer = setInterval(() => {
+        if (document.hidden || showingAllDates) return;
+        loadData(false, true);
+      }, AUTO_REFRESH_MS);
+    }
+
+    function syncAutoButton() {
+      const sec = Math.round(AUTO_REFRESH_MS / 1000);
+      autoToggleBtn.textContent = autoRefreshEnabled ? `تلقائي: يعمل (${sec}ث)` : 'تلقائي: متوقف';
     }
 
     function exportCsv() {
@@ -365,29 +447,62 @@
         pinErr.textContent = '';
         setToday();
         loadData(false);
+        startAutoRefresh();
       } else {
         pinErr.textContent = 'رمز الدخول غير صحيح.';
       }
     });
 
     document.getElementById('lockBtn').addEventListener('click', () => {
+      stopAutoRefresh();
       sessionStorage.removeItem('clinic_admin_ok');
       pinInput.value = '';
       adminApp.classList.add('hidden');
       lockCard.classList.remove('hidden');
     });
 
-    document.getElementById('refreshBtn').addEventListener('click', () => loadData(false));
-    document.getElementById('allDatesBtn').addEventListener('click', () => loadData(true));
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      loadData(false);
+      startAutoRefresh();
+    });
+
+    autoToggleBtn.addEventListener('click', () => {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      syncAutoButton();
+      if (autoRefreshEnabled) {
+        loadData(showingAllDates, true);
+        startAutoRefresh();
+      } else {
+        stopAutoRefresh();
+      }
+    });
+
+    document.getElementById('allDatesBtn').addEventListener('click', () => {
+      stopAutoRefresh();
+      loadData(true);
+    });
+
     document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
     document.getElementById('printBtn').addEventListener('click', () => window.print());
-    datePicker.addEventListener('change', () => loadData(false));
+    datePicker.addEventListener('change', () => {
+      loadData(false);
+      startAutoRefresh();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !adminApp.classList.contains('hidden') && !showingAllDates) {
+        loadData(false, true);
+      }
+    });
+
+    syncAutoButton();
 
     if (sessionStorage.getItem('clinic_admin_ok') === '1') {
       lockCard.classList.add('hidden');
       adminApp.classList.remove('hidden');
       setToday();
       loadData(false);
+      startAutoRefresh();
     }
   </script>
 </body>
