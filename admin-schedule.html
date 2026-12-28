@@ -138,26 +138,50 @@
       </div>
     </div>
 
-    <div class="card" id="closeDayCard">
-      <h2>إغلاق / فتح يوم كامل للحجز</h2>
-      <div class="muted">عند إغلاق اليوم يتم تعطيل إتاحة الأسرّة لليوم المحدد وعرض رسالة الاعتذار ورقم العيادة.</div>
-      <div class="close-grid">
-        <div class="field">
-          <label for="closeDateInput">تاريخ اليوم</label>
-          <input type="date" id="closeDateInput" />
-        </div>
-        <div class="field">
-          <label for="closeMsgInput">رسالة إغلاق اليوم</label>
-          <input type="text" id="closeMsgInput" />
-        </div>
+    <div class="card">
+      <h2>المواعيد مرتبة تلقائياً حسب الساعة</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>التاريخ</th>
+              <th>الساعة</th>
+              <th>اسم المريض</th>
+              <th>كود المريض</th>
+              <th>رقم الهاتف</th>
+              <th>السرير</th>
+              <th>نوع الجلسة</th>
+              <th>رقم الجلسة</th>
+              <th>طريقة الدفع</th>
+              <th>المدفوع</th>
+              <th>الحالة</th>
+            </tr>
+          </thead>
+          <tbody id="sortedBody"></tbody>
+        </table>
       </div>
-      <div class="form-actions">
-        <div class="controls">
-          <button type="button" class="danger" id="closeDayBtn">إغلاق اليوم بالكامل</button>
-          <button type="button" class="secondary" id="openDayBtn">فتح اليوم (إلغاء الإغلاق)</button>
-          <button type="button" id="copyCloseMsgBtn">نسخ الرسالة</button>
-        </div>
-        <div id="closeDayMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2>متابعة الأسرّة لليوم المحدد</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الساعة</th>
+              <th>غرفة الكشف</th>
+              <th>سرير 1</th>
+              <th>سرير 2</th>
+              <th>سرير 3</th>
+              <th>سرير 4</th>
+              <th>سرير 6</th>
+              <th>المحجوز</th>
+              <th>المتاح</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
       </div>
     </div>
 
@@ -218,18 +242,26 @@
           </div>
           <div class="field">
             <label for="qbSessionType">نوع الجلسة</label>
-            <input type="text" id="qbSessionType" value="جلسة علاج طبيعي" />
+            <select id="qbSessionType" required>
+              <option value="عضو">عضو</option>
+              <option value="عضوين">عضوين</option>
+              <option value="أكثر من عضو">أكثر من عضو</option>
+              <option value="تأهيل">تأهيل</option>
+            </select>
           </div>
           <div class="field">
             <label for="qbSessionNo">رقم الجلسة</label>
             <input type="text" id="qbSessionNo" placeholder="1" />
           </div>
           <div class="field">
-            <label for="qbPaymentStatus">حالة الدفع</label>
-            <select id="qbPaymentStatus">
-              <option value="مدفوع">مدفوع</option>
-              <option value="جزئي">جزئي</option>
-              <option value="غير مدفوع">غير مدفوع</option>
+            <label for="qbPaymentMethod">طريقة الدفع</label>
+            <select id="qbPaymentMethod" required>
+              <option value="نقدي (كاش)">نقدي (كاش)</option>
+              <option value="فودافون كاش">فودافون كاش</option>
+              <option value="إنستاباي">إنستاباي</option>
+              <option value="تحويل بنكي">تحويل بنكي</option>
+              <option value="فيزا / بطاقة">فيزا / بطاقة</option>
+              <option value="آجل / لاحقاً">آجل / لاحقاً</option>
             </select>
           </div>
           <div class="field">
@@ -255,50 +287,26 @@
       </form>
     </div>
 
-    <div class="card">
-      <h2>المواعيد مرتبة تلقائياً حسب الساعة</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>التاريخ</th>
-              <th>الساعة</th>
-              <th>اسم المريض</th>
-              <th>كود المريض</th>
-              <th>رقم الهاتف</th>
-              <th>السرير</th>
-              <th>نوع الجلسة</th>
-              <th>رقم الجلسة</th>
-              <th>الدفع</th>
-              <th>المدفوع</th>
-              <th>الحالة</th>
-            </tr>
-          </thead>
-          <tbody id="sortedBody"></tbody>
-        </table>
+    <div class="card" id="closeDayCard">
+      <h2>إغلاق / فتح يوم كامل للحجز</h2>
+      <div class="muted">عند إغلاق اليوم يتم تعطيل إتاحة الأسرّة لليوم المحدد وعرض رسالة الاعتذار ورقم العيادة.</div>
+      <div class="close-grid">
+        <div class="field">
+          <label for="closeDateInput">تاريخ اليوم</label>
+          <input type="date" id="closeDateInput" />
+        </div>
+        <div class="field">
+          <label for="closeMsgInput">رسالة إغلاق اليوم</label>
+          <input type="text" id="closeMsgInput" />
+        </div>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>متابعة الأسرّة لليوم المحدد</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>الساعة</th>
-              <th>غرفة الكشف</th>
-              <th>سرير 1</th>
-              <th>سرير 2</th>
-              <th>سرير 3</th>
-              <th>سرير 4</th>
-              <th>سرير 6</th>
-              <th>المحجوز</th>
-              <th>المتاح</th>
-            </tr>
-          </thead>
-          <tbody id="scheduleBody"></tbody>
-        </table>
+      <div class="form-actions">
+        <div class="controls">
+          <button type="button" class="danger" id="closeDayBtn">إغلاق اليوم بالكامل</button>
+          <button type="button" class="secondary" id="openDayBtn">فتح اليوم (إلغاء الإغلاق)</button>
+          <button type="button" id="copyCloseMsgBtn">نسخ الرسالة</button>
+        </div>
+        <div id="closeDayMsg"></div>
       </div>
     </div>
   </div>
@@ -349,7 +357,7 @@
     const qbBed = document.getElementById('qbBed');
     const qbSessionType = document.getElementById('qbSessionType');
     const qbSessionNo = document.getElementById('qbSessionNo');
-    const qbPaymentStatus = document.getElementById('qbPaymentStatus');
+    const qbPaymentMethod = document.getElementById('qbPaymentMethod');
     const qbPaidAmount = document.getElementById('qbPaidAmount');
     const qbStatus = document.getElementById('qbStatus');
     const qbSubmitBtn = document.getElementById('qbSubmitBtn');
@@ -419,6 +427,8 @@
       params.set('date', d);
       if (qbSlot.value) params.set('slot', qbSlot.value);
       if (qbBed.value && qbBed.value !== 'AUTO' && qbBed.value !== 'WAITLIST') params.set('bed', qbBed.value);
+      if (qbSessionType.value) params.set('sessionType', qbSessionType.value);
+      if (qbPaymentMethod.value) params.set('paymentMethod', qbPaymentMethod.value);
       if (qbName.value.trim()) params.set('name', qbName.value.trim());
       if (qbCode.value.trim()) params.set('code', qbCode.value.trim());
       if (qbPhone.value.trim()) params.set('phone', qbPhone.value.trim());
@@ -493,6 +503,7 @@
           activeSlots.add(groupKey);
           const paid = Number(b.paidAmount || 0);
           totalPaid += paid;
+          const paymentLabel = b.paymentMethod || b.paymentStatus || '';
 
           const tr = document.createElement('tr');
           tr.innerHTML = `
@@ -505,7 +516,7 @@
             <td>${b.bed || ''}</td>
             <td>${b.sessionType || ''}</td>
             <td>${b.sessionNo || ''}</td>
-            <td>${b.paymentStatus || ''}</td>
+            <td>${paymentLabel}</td>
             <td>${paid}</td>
             <td>${b.status || ''}</td>
           `;
@@ -842,9 +853,10 @@
         name: name || code || phone,
         code,
         phone,
-        sessionType: qbSessionType.value.trim() || 'جلسة علاج طبيعي',
+        sessionType: qbSessionType.value,
         sessionNo: qbSessionNo.value.trim() || '',
-        paymentStatus: qbPaymentStatus.value,
+        paymentMethod: qbPaymentMethod.value,
+        paymentStatus: qbPaymentMethod.value,
         paidAmount: Number(qbPaidAmount.value || 0),
         status: assignment.status
       };
@@ -899,7 +911,7 @@
     }
 
     function exportCsv() {
-      const headers = ['التاريخ', 'الساعة', 'اسم المريض', 'كود المريض', 'رقم الهاتف', 'السرير', 'نوع الجلسة', 'رقم الجلسة', 'الدفع', 'المدفوع', 'الحالة'];
+      const headers = ['التاريخ', 'الساعة', 'اسم المريض', 'كود المريض', 'رقم الهاتف', 'السرير', 'نوع الجلسة', 'رقم الجلسة', 'طريقة الدفع', 'المدفوع', 'الحالة'];
       const rows = currentBookings.map(b => [
         b.date || '',
         normalizeSlotDisplay(b.slot),
@@ -909,7 +921,7 @@
         b.bed || '',
         b.sessionType || '',
         b.sessionNo || '',
-        b.paymentStatus || '',
+        b.paymentMethod || b.paymentStatus || '',
         Number(b.paidAmount || 0),
         b.status || ''
       ]);
@@ -992,7 +1004,7 @@
       }
     });
 
-    [qbName, qbCode, qbPhone, qbDate, qbSlot, qbBed].forEach(el => {
+    [qbName, qbCode, qbPhone, qbDate, qbSlot, qbBed, qbSessionType, qbPaymentMethod].forEach(el => {
       el.addEventListener('input', syncBookingLinks);
       el.addEventListener('change', syncBookingLinks);
     });
