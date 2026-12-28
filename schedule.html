@@ -22,7 +22,7 @@
       box-shadow: 0 8px 24px rgba(0,0,0,0.06);
       border: 1px solid var(--border);
     }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input[type="date"], button, a.btn {
       padding: 9px 13px;
@@ -33,7 +33,21 @@
       cursor: pointer;
     }
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
+    button.primary:hover { background: var(--primary-dark); }
     a.btn { background: #e6f4f1; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
+    .meta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      color: var(--primary-dark);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+    .legend span { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); }
     .status { font-size: 13px; color: #4b5563; margin-bottom: 10px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 14px; }
@@ -41,7 +55,7 @@
     thead th { background: var(--primary); color: #fff; }
     .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
     .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
-    .blocked { background: #f3f4f6; color: #6b7280; }
+    .blocked { background: #f3f4f6; color: #6b7280; font-weight: bold; }
   </style>
 </head>
 <body>
@@ -53,6 +67,19 @@
           <button type="button" class="primary" id="refreshBtn">تحديث الجدول</button>
         </div>
         <a class="btn" id="bookLink" href="index.html">حجز موعد جديد</a>
+      </div>
+
+      <div class="meta-bar">
+        <div class="pills">
+          <div class="pill" id="bookedTotalPill">إجمالي المحجوز: 0</div>
+          <div class="pill" id="availableTotalPill">إجمالي المتاح: 0</div>
+          <div class="pill" id="openSlotsPill">ساعات متاحة: 0 / 13</div>
+        </div>
+        <div class="legend">
+          <span class="free">متاح</span>
+          <span class="busy">محجوز</span>
+          <span class="blocked">مغلق</span>
+        </div>
       </div>
 
       <div class="status" id="statusText">تم التحديث لتاريخ --</div>
@@ -93,6 +120,9 @@
     const bookLink = document.getElementById('bookLink');
     const statusText = document.getElementById('statusText');
     const scheduleBody = document.getElementById('scheduleBody');
+    const bookedTotalPill = document.getElementById('bookedTotalPill');
+    const availableTotalPill = document.getElementById('availableTotalPill');
+    const openSlotsPill = document.getElementById('openSlotsPill');
 
     function initDate() {
       const qDate = new URLSearchParams(location.search).get('date');
@@ -134,6 +164,8 @@
       const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
       const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
       const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
+      const bookedCount = Number(item.bookedCount ?? item.booked ?? usedBeds.length ?? 0);
+      const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
 
       if (usedBeds.indexOf(bed) !== -1) return 'busy';
 
@@ -141,8 +173,13 @@
         const s = String(slotsObj[bed]).trim();
         if (s.indexOf('محجوز') !== -1 || s.indexOf('busy') !== -1) return 'busy';
         if (s.indexOf('مغلق') !== -1 || s.indexOf('blocked') !== -1) return 'blocked';
+        if (bookedCount >= maxAllowed) return 'blocked';
         return 'free';
       }
+
+      if (bookedCount >= maxAllowed) return 'blocked';
+      if (usedBeds.indexOf('غرفة الكشف') !== -1 && bed === 'سرير 1') return 'blocked';
+      if (usedBeds.indexOf('سرير 1') !== -1 && bed === 'غرفة الكشف') return 'blocked';
 
       if (freeBeds.length > 0) {
         return freeBeds.indexOf(bed) !== -1 ? 'free' : 'blocked';
@@ -151,12 +188,34 @@
       return 'free';
     }
 
+    function updateSummary(schedule) {
+      let bookedSum = 0;
+      let availableSum = 0;
+      let openSlots = 0;
+
+      schedule.forEach(item => {
+        const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+        bookedSum += bookedCount;
+        availableSum += availableCount;
+        if (availableCount > 0) openSlots++;
+      });
+
+      bookedTotalPill.textContent = `إجمالي المحجوز: ${bookedSum}`;
+      availableTotalPill.textContent = `إجمالي المتاح: ${availableSum}`;
+      openSlotsPill.textContent = `ساعات متاحة: ${openSlots} / ${schedule.length || 13}`;
+    }
+
     function renderSchedule(schedule) {
       scheduleBody.innerHTML = '';
       if (!Array.isArray(schedule) || schedule.length === 0) {
         scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
+        updateSummary([]);
         return;
       }
+
+      updateSummary(schedule);
 
       schedule.forEach(item => {
         const slotText = normalizeSlotDisplay(item.slot || item.time || '');
@@ -193,6 +252,7 @@
         renderSchedule(data.ok ? data.schedule : []);
         statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)}`;
       } catch (_) {
+        renderSchedule([]);
         statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)}.`;
       }
     }
