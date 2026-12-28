@@ -21,7 +21,6 @@
       padding: 18px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.06);
       border: 1px solid var(--border);
-      margin-bottom: 18px;
     }
     .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -43,7 +42,6 @@
     .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
     .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
     .blocked { background: #f3f4f6; color: #6b7280; }
-    h2 { margin: 0 0 12px; font-size: 17px; color: var(--primary-dark); }
   </style>
 </head>
 <body>
@@ -78,39 +76,23 @@
         </table>
       </div>
     </div>
-
-    <div class="card">
-      <h2>ترتيب الحجوزات (حسب الساعة والاسم)</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>الساعة</th>
-              <th>اسم المريض</th>
-              <th>كود المريض</th>
-              <th>رقم الهاتف</th>
-              <th>السرير</th>
-              <th>نوع الجلسة</th>
-              <th>حالة التحقق</th>
-            </tr>
-          </thead>
-          <tbody id="sortedBody"></tbody>
-        </table>
-      </div>
-    </div>
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycby_RJC2wnkUXXOGDl8QaEt23irFUzisS4G8rGRCjklX4zfQA3dNkvNRiu3wNX7_XTtv/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbwQheQhNxdwoYLaVPXIjJWBR2Xr5R-4RUlil712kVtW-6GsEs7sZOPzdAbn6MTwuuKK/exec';
     const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+
+    const LABELS = {
+      free: 'متاح',
+      busy: 'محجوز',
+      blocked: 'مغلق'
+    };
 
     const datePicker = document.getElementById('datePicker');
     const refreshBtn = document.getElementById('refreshBtn');
     const bookLink = document.getElementById('bookLink');
     const statusText = document.getElementById('statusText');
     const scheduleBody = document.getElementById('scheduleBody');
-    const sortedBody = document.getElementById('sortedBody');
 
     function initDate() {
       const qDate = new URLSearchParams(location.search).get('date');
@@ -131,6 +113,44 @@
       return `${parts[2]}-${parts[1]}-${parts[0]}`;
     }
 
+    function normalizeSlotDisplay(val) {
+      if (!val) return '--';
+      const raw = String(val).replace(/[\u200e\u200f]/g, '').trim();
+      const gmtMatch = raw.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+      if (gmtMatch && (raw.indexOf('1899') !== -1 || raw.indexOf('GMT') !== -1)) {
+        let h = parseInt(gmtMatch[1], 10);
+        const min = gmtMatch[2];
+        const period = h >= 12 ? 'م' : 'ص';
+        if (h === 0) h = 12;
+        else if (h > 12) h -= 12;
+        return `${String(h).padStart(2, '0')}:${min} ${period}`;
+      }
+      const arMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(ص|م)$/);
+      if (arMatch) return `${String(parseInt(arMatch[1], 10)).padStart(2, '0')}:${arMatch[2]} ${arMatch[3]}`;
+      return raw;
+    }
+
+    function resolveBedState(item, bed) {
+      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
+      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : [];
+      const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
+
+      if (usedBeds.indexOf(bed) !== -1) return 'busy';
+
+      if (slotsObj && slotsObj[bed]) {
+        const s = String(slotsObj[bed]).trim();
+        if (s.indexOf('محجوز') !== -1 || s.indexOf('busy') !== -1) return 'busy';
+        if (s.indexOf('مغلق') !== -1 || s.indexOf('blocked') !== -1) return 'blocked';
+        return 'free';
+      }
+
+      if (freeBeds.length > 0) {
+        return freeBeds.indexOf(bed) !== -1 ? 'free' : 'blocked';
+      }
+
+      return 'free';
+    }
+
     function renderSchedule(schedule) {
       scheduleBody.innerHTML = '';
       if (!Array.isArray(schedule) || schedule.length === 0) {
@@ -139,85 +159,49 @@
       }
 
       schedule.forEach(item => {
-        const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds : [];
-        const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds : BEDS;
-        const bookedCount = Number(item.bookedCount ?? 0);
-        const maxAllowed = Number(item.maxAllowed ?? 5);
-        const availableCount = Number(item.availableCount ?? Math.max(0, maxAllowed - bookedCount));
+        const slotText = normalizeSlotDisplay(item.slot || item.time || '');
+        const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
 
         const cells = BEDS.map(bed => {
-          if (usedBeds.indexOf(bed) !== -1) {
-            return '<td class="busy">محجوز</td>';
-          }
-          if (freeBeds.indexOf(bed) !== -1) {
-            return '<td class="free">متاح</td>';
-          }
-          return '<td class="blocked">مغلق</td>';
+          const state = resolveBedState(item, bed);
+          return `<td class="${state}">${LABELS[state]}</td>`;
         }).join('');
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><strong>${item.slot}</strong></td>
+          <td><strong>${slotText}</strong></td>
           ${cells}
-          <td>${bookedCount} / ${maxAllowed}</td>
+          <td dir="ltr">${bookedCount} / ${maxAllowed}</td>
           <td>${availableCount}</td>
         `;
         scheduleBody.appendChild(tr);
       });
     }
 
-    function renderSorted(bookings) {
-      sortedBody.innerHTML = '';
-      if (!Array.isArray(bookings) || bookings.length === 0) {
-        sortedBody.innerHTML = '<tr><td colspan="8">لا توجد حجوزات مقبولة في هذا اليوم</td></tr>';
-        return;
-      }
-
-      bookings.forEach((b, idx) => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${idx + 1}</td>
-          <td>${b.slot || ''}</td>
-          <td>${b.name || ''}</td>
-          <td>${b.code || ''}</td>
-          <td>${b.phone || ''}</td>
-          <td>${b.bed || ''}</td>
-          <td>${b.sessionType || ''}</td>
-          <td>${b.status || ''}</td>
-        `;
-        sortedBody.appendChild(tr);
-      });
-    }
-
-    async function loadAll() {
+    async function loadSchedule() {
       const dateVal = datePicker.value;
       if (!dateVal) return;
       bookLink.href = `index.html?date=${encodeURIComponent(dateVal)}`;
       statusText.textContent = `جاري التحديث لتاريخ ${formatDisplayDate(dateVal)}...`;
 
       try {
-        const ts = Date.now();
-        const [availRes, sortedRes] = await Promise.all([
-          fetch(`${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' }),
-          fetch(`${API_URL}?action=sorted&date=${encodeURIComponent(dateVal)}&t=${ts}`, { cache: 'no-store' })
-        ]);
-
-        const availData = await availRes.json();
-        const sortedData = await sortedRes.json();
-
-        renderSchedule(availData.ok ? availData.schedule : []);
-        renderSorted(sortedData.ok ? sortedData.bookings : []);
+        const url = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        const data = await res.json();
+        renderSchedule(data.ok ? data.schedule : []);
         statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)}`;
-      } catch (err) {
-        statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)} — تحقق من نشر الإصدار 5 وصلاحية Anyone.`;
+      } catch (_) {
+        statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)}.`;
       }
     }
 
-    refreshBtn.addEventListener('click', loadAll);
-    datePicker.addEventListener('change', loadAll);
+    refreshBtn.addEventListener('click', loadSchedule);
+    datePicker.addEventListener('change', loadSchedule);
 
     initDate();
-    loadAll();
+    loadSchedule();
   </script>
 </body>
 </html>
