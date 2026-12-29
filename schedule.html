@@ -1,1 +1,432 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جدول المواعيد - المركز المصري للعلاج الطبيعي والتأهيل</title>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #111827; padding: 18px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="date"], button, a.btn {
+      padding: 9px 13px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: bold; }
+    button.primary:hover { background: var(--primary-dark); }
+    button.secondary { background: #f0fdfa; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
+    a.btn { background: #e6f4f1; color: var(--primary-dark); border-color: #99f6e4; font-weight: bold; }
+    .meta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      color: var(--primary-dark);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+    .legend span { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .status { font-size: 13px; color: #4b5563; margin-bottom: 10px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: center; }
+    thead th { background: var(--primary); color: #fff; }
+    .free { background: #ecfdf5; color: #065f46; font-weight: bold; }
+    .busy { background: #fef2f2; color: #991b1b; font-weight: bold; }
+    .blocked { background: #f3f4f6; color: #6b7280; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="toolbar">
+        <div class="controls">
+          <input type="date" id="datePicker" />
+          <button type="button" class="primary" id="refreshBtn">تحديث الجدول</button>
+          <button type="button" class="secondary" id="autoToggleBtn">تلقائي: يعمل (5ث)</button>
+        </div>
+        <a class="btn" id="bookLink" href="index.html">حجز موعد جديد</a>
+      </div>
 
+      <div class="meta-bar">
+        <div class="pills">
+          <div class="pill" id="bookedTotalPill">إجمالي المحجوز: 0</div>
+          <div class="pill" id="availableTotalPill">إجمالي المتاح: 0</div>
+          <div class="pill" id="openSlotsPill">ساعات متاحة: 0 / 13</div>
+        </div>
+        <div class="legend">
+          <span class="free">متاح</span>
+          <span class="busy">محجوز</span>
+          <span class="blocked">مغلق</span>
+        </div>
+      </div>
+
+      <div class="status" id="statusText">تم التحديث لتاريخ --</div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الساعة</th>
+              <th>غرفة الكشف</th>
+              <th>سرير 1</th>
+              <th>سرير 2</th>
+              <th>سرير 3</th>
+              <th>سرير 4</th>
+              <th>سرير 6</th>
+              <th>المحجوز</th>
+              <th>المتاح</th>
+            </tr>
+          </thead>
+          <tbody id="scheduleBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzClWT0BizN7P5sirjtWoHlJkbjNq4egDptmAu_1gJsuK2HMLNhtENELrG6loM4BqyL/exec';
+    const AUTO_REFRESH_MS = 5000;
+    const BEDS = ['غرفة الكشف', 'سرير 1', 'سرير 2', 'سرير 3', 'سرير 4', 'سرير 6'];
+    const SLOT_ORDER = [
+      '08:00 ص', '09:00 ص', '10:00 ص', '11:00 ص', '12:00 م',
+      '01:00 م', '02:00 م', '03:00 م', '04:00 م', '05:00 م',
+      '06:00 م', '07:00 م', '08:00 م'
+    ];
+
+    const LABELS = {
+      free: 'متاح',
+      busy: 'محجوز',
+      blocked: 'مغلق'
+    };
+
+    const datePicker = document.getElementById('datePicker');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const autoToggleBtn = document.getElementById('autoToggleBtn');
+    const bookLink = document.getElementById('bookLink');
+    const statusText = document.getElementById('statusText');
+    const scheduleBody = document.getElementById('scheduleBody');
+    const bookedTotalPill = document.getElementById('bookedTotalPill');
+    const availableTotalPill = document.getElementById('availableTotalPill');
+    const openSlotsPill = document.getElementById('openSlotsPill');
+
+    let autoRefreshEnabled = true;
+    let refreshTimer = null;
+    let isFetching = false;
+    let lastSchedule = [];
+
+    function initDate() {
+      const qDate = new URLSearchParams(location.search).get('date');
+      if (qDate) {
+        datePicker.value = qDate;
+        return;
+      }
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      datePicker.value = `${yyyy}-${mm}-${dd}`;
+    }
+
+    function formatDisplayDate(iso) {
+      const parts = String(iso || '').split('-');
+      if (parts.length !== 3) return iso;
+      return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    }
+
+    function normalizeSlotDisplay(val) {
+      if (!val) return '--';
+      const raw = String(val).replace(/[\u200e\u200f]/g, '').trim();
+      const gmtMatch = raw.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+      if (gmtMatch && (raw.indexOf('1899') !== -1 || raw.indexOf('GMT') !== -1)) {
+        let h = parseInt(gmtMatch[1], 10);
+        const min = gmtMatch[2];
+        const period = h >= 12 ? 'م' : 'ص';
+        if (h === 0) h = 12;
+        else if (h > 12) h -= 12;
+        return `${String(h).padStart(2, '0')}:${min} ${period}`;
+      }
+      const arMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(ص|م)$/);
+      if (arMatch) return `${String(parseInt(arMatch[1], 10)).padStart(2, '0')}:${arMatch[2]} ${arMatch[3]}`;
+      return raw;
+    }
+
+    function normalizeBedName(val) {
+      return String(val || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function buildFallbackSchedule(bookings, targetDate) {
+      const map = new Map();
+      SLOT_ORDER.forEach(slot => {
+        map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!map.has(slot)) {
+          map.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = map.get(slot);
+        const bed = normalizeBedName(b.bed);
+        if (bed && entry.usedBeds.indexOf(bed) === -1) entry.usedBeds.push(bed);
+        entry.bookedCount += 1;
+      });
+
+      return Array.from(map.values()).map(entry => ({
+        ...entry,
+        availableCount: Math.max(0, entry.maxAllowed - entry.bookedCount)
+      }));
+    }
+
+    function mergeBookingsIntoSchedule(schedule, bookings, targetDate) {
+      const base = Array.isArray(schedule) && schedule.length > 0
+        ? schedule.map(item => ({
+            ...item,
+            slot: normalizeSlotDisplay(item.slot || item.time),
+            usedBeds: Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName).filter(Boolean) : []
+          }))
+        : buildFallbackSchedule(bookings, targetDate);
+
+      const bySlot = new Map();
+      base.forEach(item => {
+        bySlot.set(normalizeSlotDisplay(item.slot), item);
+      });
+
+      (bookings || []).forEach(b => {
+        if (targetDate && String(b.date || '').trim() !== targetDate) return;
+        const status = String(b.status || '').trim();
+        if (status.indexOf('ملغي') !== -1 || status.indexOf('مرفوض') !== -1) return;
+
+        const slot = normalizeSlotDisplay(b.slot);
+        if (!bySlot.has(slot)) {
+          bySlot.set(slot, { slot, usedBeds: [], bookedCount: 0, maxAllowed: 5 });
+        }
+        const entry = bySlot.get(slot);
+        const bed = normalizeBedName(b.bed);
+        if (bed && entry.usedBeds.indexOf(bed) === -1) {
+          entry.usedBeds.push(bed);
+        }
+        const currentBooked = Number(entry.bookedCount ?? entry.booked ?? 0);
+        if (currentBooked < entry.usedBeds.length) {
+          entry.bookedCount = entry.usedBeds.length;
+        }
+      });
+
+      return Array.from(bySlot.values()).map(entry => {
+        const maxAllowed = Number(entry.maxAllowed ?? entry.total ?? 5);
+        const bookedCount = Math.max(Number(entry.bookedCount ?? entry.booked ?? 0), entry.usedBeds.length);
+        return {
+          ...entry,
+          bookedCount,
+          availableCount: Math.max(0, maxAllowed - bookedCount)
+        };
+      });
+    }
+
+    function resolveBedState(item, bed) {
+      const usedBeds = Array.isArray(item.usedBeds) ? item.usedBeds.map(normalizeBedName) : [];
+      const freeBeds = Array.isArray(item.freeBeds) ? item.freeBeds.map(normalizeBedName) : [];
+      const slotsObj = item.slots && typeof item.slots === 'object' ? item.slots : null;
+      const bookedCount = Number(item.bookedCount ?? item.booked ?? usedBeds.length ?? 0);
+      const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+
+      if (usedBeds.indexOf(bed) !== -1) return 'busy';
+
+      if (slotsObj && slotsObj[bed]) {
+        const s = String(slotsObj[bed]).trim();
+        if (s.indexOf('محجوز') !== -1 || s.indexOf('busy') !== -1) return 'busy';
+        if (s.indexOf('مغلق') !== -1 || s.indexOf('blocked') !== -1) return 'blocked';
+        if (bookedCount >= maxAllowed) return 'blocked';
+        return 'free';
+      }
+
+      if (bookedCount >= maxAllowed) return 'blocked';
+      if (usedBeds.indexOf('غرفة الكشف') !== -1 && bed === 'سرير 1') return 'blocked';
+      if (usedBeds.indexOf('سرير 1') !== -1 && bed === 'غرفة الكشف') return 'blocked';
+
+      if (freeBeds.length > 0) {
+        return freeBeds.indexOf(bed) !== -1 ? 'free' : 'blocked';
+      }
+
+      return 'free';
+    }
+
+    function updateSummary(schedule) {
+      let bookedSum = 0;
+      let availableSum = 0;
+      let openSlots = 0;
+
+      schedule.forEach(item => {
+        const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+        bookedSum += bookedCount;
+        availableSum += availableCount;
+        if (availableCount > 0) openSlots++;
+      });
+
+      bookedTotalPill.textContent = `إجمالي المحجوز: ${bookedSum}`;
+      availableTotalPill.textContent = `إجمالي المتاح: ${availableSum}`;
+      openSlotsPill.textContent = `ساعات متاحة: ${openSlots} / ${schedule.length || 13}`;
+    }
+
+    function renderSchedule(schedule) {
+      lastSchedule = Array.isArray(schedule) ? schedule : [];
+      scheduleBody.innerHTML = '';
+      if (lastSchedule.length === 0) {
+        scheduleBody.innerHTML = '<tr><td colspan="9">لا توجد بيانات لهذا التاريخ</td></tr>';
+        updateSummary([]);
+        return;
+      }
+
+      updateSummary(lastSchedule);
+
+      lastSchedule.forEach(item => {
+        const slotText = normalizeSlotDisplay(item.slot || item.time || '');
+        const bookedCount = Number(item.bookedCount ?? item.booked ?? 0);
+        const maxAllowed = Number(item.maxAllowed ?? item.total ?? 5);
+        const availableCount = Number(item.availableCount ?? item.available ?? Math.max(0, maxAllowed - bookedCount));
+
+        const cells = BEDS.map(bed => {
+          const state = resolveBedState(item, bed);
+          return `<td class="${state}">${LABELS[state]}</td>`;
+        }).join('');
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${slotText}</strong></td>
+          ${cells}
+          <td dir="ltr">${bookedCount} / ${maxAllowed}</td>
+          <td>${availableCount}</td>
+        `;
+        scheduleBody.appendChild(tr);
+      });
+    }
+
+    function formatClockNow() {
+      const d = new Date();
+      return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    async function loadSchedule(silent = false) {
+      if (isFetching) return;
+      const dateVal = datePicker.value;
+      if (!dateVal) return;
+
+      isFetching = true;
+      bookLink.href = `index.html?date=${encodeURIComponent(dateVal)}`;
+      if (!silent) statusText.textContent = `جاري التحديث لتاريخ ${formatDisplayDate(dateVal)}...`;
+
+      try {
+        const ts = Date.now();
+        const availUrl = `${API_URL}?action=availability&date=${encodeURIComponent(dateVal)}&t=${ts}`;
+        const sortedUrl = `${API_URL}?action=sorted&date=${encodeURIComponent(dateVal)}&t=${ts}`;
+
+        const [availRes, sortedRes] = await Promise.all([
+          fetch(availUrl, { cache: 'no-store' }),
+          fetch(sortedUrl, { cache: 'no-store' }).catch(() => null)
+        ]);
+
+        const availData = await availRes.json();
+        const sortedData = sortedRes ? await sortedRes.json().catch(() => null) : null;
+
+        const baseSchedule = availData && availData.ok && Array.isArray(availData.schedule) ? availData.schedule : [];
+        const bookings = sortedData && sortedData.ok && Array.isArray(sortedData.bookings) ? sortedData.bookings : [];
+
+        const merged = mergeBookingsIntoSchedule(baseSchedule, bookings, dateVal);
+        renderSchedule(merged);
+        statusText.textContent = `تم التحديث لتاريخ ${formatDisplayDate(dateVal)} — آخر تحديث ${formatClockNow()}`;
+      } catch (_) {
+        if (lastSchedule.length > 0) {
+          renderSchedule(lastSchedule);
+        } else {
+          renderSchedule([]);
+        }
+        statusText.textContent = `تعذر التحديث لتاريخ ${formatDisplayDate(dateVal)}.`;
+      } finally {
+        isFetching = false;
+      }
+    }
+
+    function stopAutoRefresh() {
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+    }
+
+    function startAutoRefresh() {
+      stopAutoRefresh();
+      if (!autoRefreshEnabled) return;
+      refreshTimer = setInterval(() => {
+        if (document.hidden) return;
+        loadSchedule(true);
+      }, AUTO_REFRESH_MS);
+    }
+
+    function syncAutoButton() {
+      const sec = Math.round(AUTO_REFRESH_MS / 1000);
+      autoToggleBtn.textContent = autoRefreshEnabled ? `تلقائي: يعمل (${sec}ث)` : 'تلقائي: متوقف';
+    }
+
+    refreshBtn.addEventListener('click', () => {
+      loadSchedule(false);
+      startAutoRefresh();
+    });
+
+    autoToggleBtn.addEventListener('click', () => {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      syncAutoButton();
+      if (autoRefreshEnabled) {
+        loadSchedule(true);
+        startAutoRefresh();
+      } else {
+        stopAutoRefresh();
+      }
+    });
+
+    datePicker.addEventListener('change', () => {
+      loadSchedule(false);
+      startAutoRefresh();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && autoRefreshEnabled) {
+        loadSchedule(true);
+      }
+    });
+
+    syncAutoButton();
+    initDate();
+    loadSchedule(false);
+    startAutoRefresh();
+  </script>
+</body>
+</html>
